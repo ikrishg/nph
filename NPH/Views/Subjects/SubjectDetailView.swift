@@ -17,9 +17,14 @@ struct SubjectDetailView: View {
     @State private var showEdit = false
     @State private var showEditSemester = false
     @State private var newClassStart = Date()
+    @State private var newClassPeriods = 1
 
     private var tracksWithout: Bool {
         subject.minPercentWithoutClaims != nil
+    }
+
+    private var maxNewClassPeriods: Int {
+        ClassDayHours.maxPeriods(from: newClassStart)
     }
 
     var body: some View {
@@ -119,7 +124,19 @@ struct SubjectDetailView: View {
                     displayedComponents: [.date, .hourAndMinute]
                 )
                 .environment(\.locale, Locale(identifier: "en_GB"))
-                Text("Classes run between 06:00 and 18:00. Duration is \(ClassDuration.minutes) minutes.")
+                Stepper(
+                    "Periods: \(newClassPeriods)",
+                    value: $newClassPeriods,
+                    in: 1...max(1, maxNewClassPeriods)
+                )
+                Text(
+                    newClassPeriods == 1
+                        ? "One \(ClassDuration.minutes)-minute class."
+                        : "\(newClassPeriods) separate \(ClassDuration.minutes)-minute blocks back to back."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                Text("Classes run between 06:00 and 18:00.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -131,15 +148,10 @@ struct SubjectDetailView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         let start = ClassDayHours.clampClassStart(newClassStart)
-                        let end = Calendar.current.date(
-                            byAdding: .minute,
-                            value: ClassDuration.minutes,
-                            to: start
-                        ) ?? start
-                        _ = ClassGenerator.addManual(
+                        _ = ClassGenerator.addManualPeriods(
                             for: subject,
                             start: start,
-                            end: end,
+                            periodCount: newClassPeriods,
                             in: modelContext
                         )
                         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
@@ -150,16 +162,21 @@ struct SubjectDetailView: View {
                 }
             }
             .onAppear {
-                let last = subject.classList.sorted { $0.start < $1.start }.last
+                let last = subject.classList
+                    .filter { $0.origin != .summary }
+                    .sorted { $0.start < $1.start }
+                    .last
                 if let last {
                     newClassStart = ClassDayHours.clampClassStart(last.end)
                 } else {
                     newClassStart = ClassDayHours.clampClassStart(.now)
                 }
+                newClassPeriods = 1
             }
             .onChange(of: newClassStart) { _, value in
                 let clamped = ClassDayHours.clampClassStart(value)
                 if clamped != value { newClassStart = clamped }
+                newClassPeriods = min(newClassPeriods, max(1, ClassDayHours.maxPeriods(from: clamped)))
             }
         }
     }

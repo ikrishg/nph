@@ -20,9 +20,15 @@ final class ScreenshotTests: XCTestCase {
         }
 
         try snap("01-today.png")
-        app.tabBars.buttons["Subjects"].tap()
+
+        app.terminate()
+        app.launchArguments = ["-screenshots", "-screenshotTab", "subjects"]
+        app.launch()
         try snap("02-subjects.png")
-        app.tabBars.buttons["Claims"].tap()
+
+        app.terminate()
+        app.launchArguments = ["-screenshots", "-screenshotTab", "claims"]
+        app.launch()
         try snap("03-claims.png")
     }
 }

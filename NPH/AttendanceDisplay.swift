@@ -73,6 +73,16 @@ enum ClassDayHours {
         let merged = calendar.date(from: comps) ?? day
         return clampClassStart(merged, calendar: calendar)
     }
+
+    /// How many consecutive 60-minute periods fit from `start` before 18:00.
+    static func maxPeriods(from start: Date, calendar: Calendar = .current) -> Int {
+        let clamped = clampClassStart(start, calendar: calendar)
+        let comps = calendar.dateComponents([.hour, .minute], from: clamped)
+        let startMinutes = (comps.hour ?? earliestHour) * 60 + (comps.minute ?? 0)
+        let dayEndMinutes = latestHour * 60
+        let available = dayEndMinutes - startMinutes
+        return max(1, available / ClassDuration.minutes)
+    }
 }
 
 enum AttendanceBigMode {
@@ -189,15 +199,22 @@ struct SubjectMissMessage: View {
                 : "\(needed) needed for minimum %")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.red)
-        } else if let remaining = attendance.skipBudget?.remaining, remaining > 0 {
-            Text("\(remaining) class\(remaining == 1 ? "" : "es") can be missed")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.green)
+        } else if let remaining = attendance.skipBudget?.remaining, remaining > 0,
+                  let projected = attendance.percentAfterSkipping(remaining) {
+            Text(
+                "Skipping the next \(remaining) class\(remaining == 1 ? "" : "es"), puts you at \(percentText(projected))"
+            )
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.green)
         } else {
             Text("Missing another class will lead to attendance shortage")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.yellow)
         }
+    }
+
+    private func percentText(_ fraction: Double) -> String {
+        String(format: "%.1f%%", AttendanceEngine.displayPercent(fraction))
     }
 }
 

@@ -35,6 +35,8 @@ enum AttendanceStatus: String, Codable, CaseIterable, Sendable {
 enum ClassOrigin: String, Codable, CaseIterable, Sendable {
     case generated
     case manual
+    /// Untimed standing hours (present/total catch-up) — counted in attendance, hidden from day lists.
+    case summary
 }
 
 enum ClaimType: String, Codable, CaseIterable, Sendable {

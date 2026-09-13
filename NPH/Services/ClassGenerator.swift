@@ -159,11 +159,12 @@ enum ClassGenerator {
     }
 
     /// Generate from every filled semester timetable slot (grouped by subject).
+    /// Default is future-only — past backfill is opt-in via `.pastOnly` / `.entireRange`.
     @MainActor
     @discardableResult
     static func generateFromTimetable(
         semester: Semester,
-        filter: ClassTimeFilter = .entireRange,
+        filter: ClassTimeFilter = .futureOnly,
         in context: ModelContext,
         now: Date = .now,
         calendar: Calendar = .current
@@ -318,7 +319,7 @@ enum ClassGenerator {
         return true
     }
 
-    /// After removing a blackout range, refill generated classes that were skipped.
+    /// After removing a blackout range, refill future generated classes that were skipped.
     @MainActor
     static func regenerateAfterBlackoutChange(
         semester: Semester,
@@ -326,7 +327,7 @@ enum ClassGenerator {
     ) {
         _ = generateFromTimetable(
             semester: semester,
-            filter: .entireRange,
+            filter: .futureOnly,
             in: context
         )
     }
@@ -349,5 +350,79 @@ enum ClassGenerator {
         context.insert(row)
         try? context.save()
         return row
+    }
+
+    /// Adds `periodCount` consecutive 60-minute manual blocks starting at `start`.
+    @MainActor
+    @discardableResult
+    static func addManualPeriods(
+        for subject: Subject,
+        start: Date,
+        periodCount: Int,
+        in context: ModelContext,
+        calendar: Calendar = .current
+    ) -> [ClassInstance] {
+        let count = max(1, periodCount)
+        var rows: [ClassInstance] = []
+        var cursor = ClassDayHours.clampClassStart(start, calendar: calendar)
+        for _ in 0..<count {
+            let end = calendar.date(
+                byAdding: .minute,
+                value: ClassDuration.minutes,
+                to: cursor
+            ) ?? cursor
+            rows.append(addManual(for: subject, start: cursor, end: end, in: context))
+            guard let next = calendar.date(byAdding: .minute, value: ClassDuration.minutes, to: cursor)
+            else { break }
+            let nextClamped = ClassDayHours.clampClassStart(next, calendar: calendar)
+            if nextClamped <= cursor { break }
+            cursor = nextClamped
+        }
+        return rows
+    }
+
+    /// Creates untimed standing hours: `presentHours` present + remaining absent.
+    /// Hidden from day lists (`ClassOrigin.summary`); still counted by AttendanceEngine.
+    @MainActor
+    @discardableResult
+    static func addSummaryStanding(
+        for subject: Subject,
+        presentHours: Int,
+        totalHours: Int,
+        anchorDay: Date,
+        in context: ModelContext,
+        calendar: Calendar = .current
+    ) -> Int {
+        let total = max(0, totalHours)
+        let present = min(max(0, presentHours), total)
+        guard total > 0 else { return 0 }
+
+        for existing in subject.classList where existing.origin == .summary {
+            context.delete(existing)
+        }
+
+        let dayStart = calendar.startOfDay(for: anchorDay)
+        var inserted = 0
+        for index in 0..<total {
+            guard let start = calendar.date(byAdding: .minute, value: index, to: dayStart) else { continue }
+            let end = calendar.date(
+                byAdding: .minute,
+                value: ClassDuration.minutes,
+                to: start
+            ) ?? start
+            let status: AttendanceStatus = index < present ? .present : .absent
+            let row = ClassInstance(
+                start: start,
+                end: end,
+                status: status,
+                origin: .summary,
+                generationBatchID: nil,
+                subject: subject
+            )
+            context.insert(row)
+            inserted += 1
+        }
+        try? context.save()
+        return inserted
     }
 }

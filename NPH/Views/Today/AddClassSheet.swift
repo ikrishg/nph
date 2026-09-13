@@ -17,6 +17,11 @@ struct AddClassSheet: View {
 
     @State private var selectedIndex = 0
     @State private var start: Date = .now
+    @State private var periodCount = 1
+
+    private var maxPeriodsFromStart: Int {
+        ClassDayHours.maxPeriods(from: start)
+    }
 
     var body: some View {
         NavigationStack {
@@ -39,7 +44,19 @@ struct AddClassSheet: View {
                         displayedComponents: [.hourAndMinute]
                     )
                     .environment(\.locale, Locale(identifier: "en_GB"))
-                    Text("Classes run between 06:00 and 18:00. Duration is \(ClassDuration.minutes) minutes.")
+                    Stepper(
+                        "Periods: \(periodCount)",
+                        value: $periodCount,
+                        in: 1...max(1, maxPeriodsFromStart)
+                    )
+                    Text(
+                        periodCount == 1
+                            ? "One \(ClassDuration.minutes)-minute class."
+                            : "\(periodCount) separate \(ClassDuration.minutes)-minute blocks back to back."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    Text("Classes run between 06:00 and 18:00.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -62,6 +79,7 @@ struct AddClassSheet: View {
                 if clamped != newValue {
                     start = clamped
                 }
+                periodCount = min(periodCount, max(1, ClassDayHours.maxPeriods(from: clamped)))
             }
         }
     }
@@ -84,6 +102,7 @@ struct AddClassSheet: View {
                 Calendar.current.date(from: comps) ?? day
             )
         }
+        periodCount = 1
     }
 
     private func add() {
@@ -92,12 +111,12 @@ struct AddClassSheet: View {
         let clampedStart = ClassDayHours.clampClassStart(
             ClassDayHours.combine(day: day, timeFrom: start)
         )
-        let end = Calendar.current.date(
-            byAdding: .minute,
-            value: ClassDuration.minutes,
-            to: clampedStart
-        ) ?? clampedStart
-        _ = ClassGenerator.addManual(for: subject, start: clampedStart, end: end, in: modelContext)
+        _ = ClassGenerator.addManualPeriods(
+            for: subject,
+            start: clampedStart,
+            periodCount: periodCount,
+            in: modelContext
+        )
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
         onDone()

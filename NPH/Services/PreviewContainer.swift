@@ -2,6 +2,9 @@
 //  PreviewContainer.swift
 //  NPH
 //
+//  In-memory seed for previews and `-screenshots` UI captures.
+//  Models a mid-semester BSc Computer Science load (≥12 subjects, ≥300 hours, ≥50 claims).
+//
 
 import Foundation
 import SwiftData
@@ -20,89 +23,138 @@ enum PreviewContainer {
     static func seed(into context: ModelContext) {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
-        guard let start = calendar.date(byAdding: .weekOfYear, value: -4, to: today),
-              let end = calendar.date(byAdding: .weekOfYear, value: 8, to: today)
+        guard let start = calendar.date(byAdding: .weekOfYear, value: -14, to: today),
+              let instructionEnd = calendar.date(byAdding: .weekOfYear, value: 4, to: today),
+              let end = calendar.date(byAdding: .weekOfYear, value: 6, to: today)
         else { return }
 
         let semester = Semester(
-            name: "Sem 1",
-            number: 1,
+            name: "BSc CS · Sem 3",
+            number: 3,
             startDate: start,
             endDate: end,
+            instructionEndDate: instructionEnd,
             status: .active,
             aggregateMinPercent: 85
         )
         context.insert(semester)
 
-        let maths = Subject(
-            name: "Mathematics",
-            code: "MA101",
-            credits: 4,
-            gradingType: .graded,
-            minPercentWithClaims: 75,
-            minPercentWithoutClaims: 85,
-            expectedHours: 60,
-            semester: semester
-        )
-        let physics = Subject(
-            name: "Physics",
-            code: "PH101",
-            credits: 3,
-            gradingType: .graded,
-            minPercentWithClaims: 75,
-            expectedHours: 45,
-            semester: semester
-        )
-        context.insert(maths)
-        context.insert(physics)
-
-        let slots: [(Subject, Int, Int)] = [
-            (maths, 2, 9),
-            (maths, 4, 11),
-            (physics, 3, 10),
-            (physics, 5, 14),
-        ]
-        for (subject, weekday, hour) in slots {
-            context.insert(
-                TimetableSlot(
-                    weekday: weekday,
-                    hour: hour,
-                    minute: 0,
-                    subject: subject,
-                    semester: semester
-                )
-            )
+        // CHRIST-style BSc Computer Science papers (codes shown in UI).
+        struct CourseSpec {
+            var code: String
+            var expectedHours: Int
+            var minWith: Double
+            var minWithout: Double?
+            /// (weekday 1=Sun…7=Sat, hour 6–17)
+            var slots: [(weekday: Int, hour: Int)]
         }
 
-        seedClasses(for: maths, weekday: 2, hour: 9, from: start, weeks: 6, in: context, calendar: calendar)
-        seedClasses(for: maths, weekday: 4, hour: 11, from: start, weeks: 6, in: context, calendar: calendar)
-        seedClasses(for: physics, weekday: 3, hour: 10, from: start, weeks: 6, in: context, calendar: calendar)
-        seedClasses(for: physics, weekday: 5, hour: 14, from: start, weeks: 6, in: context, calendar: calendar)
+        let courses: [CourseSpec] = [
+            .init(code: "CSC231", expectedHours: 60, minWith: 75, minWithout: 85, slots: [(2, 9), (4, 9), (6, 10)]),
+            .init(code: "CSC232", expectedHours: 60, minWith: 75, minWithout: nil, slots: [(2, 10), (5, 9)]),
+            .init(code: "CSC233", expectedHours: 45, minWith: 75, minWithout: nil, slots: [(3, 9), (5, 11)]),
+            .init(code: "CSC234", expectedHours: 60, minWith: 75, minWithout: 85, slots: [(3, 10), (6, 11)]),
+            .init(code: "CSC235", expectedHours: 45, minWith: 75, minWithout: nil, slots: [(4, 11), (6, 9)]),
+            .init(code: "MAT231", expectedHours: 60, minWith: 75, minWithout: nil, slots: [(2, 11), (4, 10)]),
+            .init(code: "STA231", expectedHours: 45, minWith: 75, minWithout: nil, slots: [(3, 11), (5, 10)]),
+            .init(code: "ENG231", expectedHours: 30, minWith: 75, minWithout: nil, slots: [(2, 14)]),
+            .init(code: "CSC331", expectedHours: 60, minWith: 75, minWithout: 85, slots: [(3, 14), (5, 14)]),
+            .init(code: "CSC332", expectedHours: 45, minWith: 75, minWithout: nil, slots: [(4, 14), (6, 14)]),
+            .init(code: "CSC333", expectedHours: 45, minWith: 75, minWithout: nil, slots: [(2, 15), (5, 15)]),
+            .init(code: "CSC334", expectedHours: 45, minWith: 75, minWithout: nil, slots: [(3, 15), (4, 15)]),
+            .init(code: "AEC231", expectedHours: 30, minWith: 75, minWithout: nil, slots: [(6, 15)]),
+        ]
 
-        // Partial marks — CIA scaled into internals contribution; attendance auto from %
-        context.insert(Assessment(name: "CIA 1", maxMarks: 50, scaledToMarks: 30, weightPercent: 30, scoredMarks: 42, gradedOn: .now, subject: maths))
-        context.insert(Assessment(name: "Attendance", maxMarks: 5, scaledToMarks: 5, weightPercent: 5, kind: .attendance, subject: maths))
-        context.insert(Assessment(name: "ESE", maxMarks: 100, scaledToMarks: 70, weightPercent: 70, scoredMarks: nil, subject: maths))
-        context.insert(Assessment(name: "CIA 1", maxMarks: 50, scaledToMarks: 40, weightPercent: 40, scoredMarks: 35, gradedOn: .now, subject: physics))
-        context.insert(Assessment(name: "ESE", maxMarks: 100, scaledToMarks: 60, weightPercent: 60, scoredMarks: nil, subject: physics))
+        var subjects: [Subject] = []
+        for course in courses {
+            let subject = Subject(
+                name: course.code,
+                code: course.code,
+                credits: 0,
+                gradingType: .notGraded,
+                countsTowardCGPA: false,
+                minPercentWithClaims: course.minWith,
+                minPercentWithoutClaims: course.minWithout,
+                expectedHours: course.expectedHours,
+                semester: semester
+            )
+            context.insert(subject)
+            subjects.append(subject)
+            for slot in course.slots {
+                context.insert(
+                    TimetableSlot(
+                        weekday: slot.weekday,
+                        hour: slot.hour,
+                        minute: 0,
+                        subject: subject,
+                        semester: semester
+                    )
+                )
+            }
+        }
+
+        var claimCount = 0
+        for (courseIndex, course) in courses.enumerated() {
+            let subject = subjects[courseIndex]
+            for slot in course.slots {
+                claimCount += seedClasses(
+                    for: subject,
+                    weekday: slot.weekday,
+                    hour: slot.hour,
+                    from: start,
+                    through: today,
+                    futureWeeks: 3,
+                    claimSalt: courseIndex * 17 + slot.hour,
+                    in: context,
+                    calendar: calendar
+                )
+            }
+        }
+
+        // Guarantee ≥50 claims if the pattern under-produced.
+        if claimCount < 50 {
+            let extrasNeeded = 50 - claimCount
+            let candidates = subjects.flatMap(\.classList).filter {
+                $0.status == .absent && $0.claim == nil && $0.start <= .now
+            }
+            for (offset, instance) in candidates.prefix(extrasNeeded).enumerated() {
+                let types: [ClaimType] = [.extracurricular, .medical, .cpcg]
+                let statuses: [ClaimStatus] = [.credited, .submitted, .planned, .rejected]
+                let claim = Claim(
+                    type: types[offset % types.count],
+                    status: statuses[offset % statuses.count],
+                    filedOn: instance.start,
+                    note: offset % 4 == 0 ? "Cultural fest duty" : "",
+                    classInstance: instance
+                )
+                context.insert(claim)
+                instance.claim = claim
+            }
+        }
 
         try? context.save()
     }
 
+    /// Returns number of claims inserted.
     @MainActor
+    @discardableResult
     private static func seedClasses(
         for subject: Subject,
         weekday: Int,
         hour: Int,
         from start: Date,
-        weeks: Int,
+        through today: Date,
+        futureWeeks: Int,
+        claimSalt: Int,
         in context: ModelContext,
         calendar: Calendar
-    ) {
+    ) -> Int {
         let batch = UUID()
         var day = calendar.startOfDay(for: start)
-        guard let rangeEnd = calendar.date(byAdding: .weekOfYear, value: weeks, to: start) else { return }
+        guard let rangeEnd = calendar.date(byAdding: .weekOfYear, value: futureWeeks, to: today)
+        else { return 0 }
         var index = 0
+        var claims = 0
 
         while day <= rangeEnd {
             if calendar.component(.weekday, from: day) == weekday {
@@ -115,9 +167,9 @@ enum PreviewContainer {
                     if classStart > .now {
                         status = .unmarked
                     } else {
-                        switch index % 5 {
-                        case 0: status = .absent
-                        case 1: status = .unmarked
+                        // ~72% present, rest absent for a realistic mid-semester standing.
+                        switch (index + claimSalt) % 7 {
+                        case 0, 1: status = .absent
                         default: status = .present
                         }
                     }
@@ -131,16 +183,33 @@ enum PreviewContainer {
                     )
                     context.insert(instance)
 
-                    if status == .absent, index % 5 == 0 {
-                        let claim = Claim(
-                            type: index % 10 == 0 ? .medical : .extracurricular,
-                            status: index % 10 == 0 ? .submitted : .credited,
-                            filedOn: classStart,
-                            note: "Preview claim",
-                            classInstance: instance
-                        )
-                        context.insert(claim)
-                        instance.claim = claim
+                    if status == .absent {
+                        let roll = (index + claimSalt) % 5
+                        if roll != 0 {
+                            let type: ClaimType
+                            switch (index + claimSalt) % 3 {
+                            case 0: type = .extracurricular
+                            case 1: type = .medical
+                            default: type = .cpcg
+                            }
+                            let claimStatus: ClaimStatus
+                            switch (index + claimSalt) % 11 {
+                            case 0: claimStatus = .rejected
+                            case 1, 2: claimStatus = .planned
+                            case 3, 4: claimStatus = .submitted
+                            default: claimStatus = .credited
+                            }
+                            let claim = Claim(
+                                type: type,
+                                status: claimStatus,
+                                filedOn: classStart,
+                                note: type == .medical ? "Clinic visit" : "",
+                                classInstance: instance
+                            )
+                            context.insert(claim)
+                            instance.claim = claim
+                            claims += 1
+                        }
                     }
                     index += 1
                 }
@@ -148,6 +217,7 @@ enum PreviewContainer {
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
+        return claims
     }
 }
 
