@@ -45,6 +45,8 @@ final class Subject {
         minPercentWithClaims: Double = 75,
         minPercentWithoutClaims: Double? = nil,
         expectedHours: Int,
+        firstClassDate: Date? = nil,
+        lastClassDate: Date? = nil,
         semester: Semester? = nil
     ) {
         self.name = name
@@ -55,6 +57,8 @@ final class Subject {
         self.minPercentWithClaims = minPercentWithClaims
         self.minPercentWithoutClaims = minPercentWithoutClaims
         self.expectedHours = expectedHours
+        self.firstClassDate = firstClassDate
+        self.lastClassDate = lastClassDate
         self.semester = semester
         self.classes = []
         self.assessments = []

@@ -1,7 +1,7 @@
 ## Learned User Preferences
 
 - Product focus is attendance and claims only — grades/assessments are out of the UI (SwiftData models may still exist for store compatibility).
-- Users must be able to navigate to past dates to backfill classes and mark attendance for the semester so far; date control is one bar with previous-day on the left.
+- Users must be able to navigate to past dates to backfill classes and mark attendance for the semester so far; date control is one bar with previous-day on the left; Sundays are skipped entirely in day navigation.
 - Add-subject defaults: without-claims minimum off; expected hours as keyboard entry labeled “expected hours” (not “contact hours”); credits start at 2, adjustable down to 0 for non-credit courses.
 - Every class is 60 minutes — do not expose duration in the weekly pattern UI; keep that form uncongested. Class hours are 06:00–18:00 on a 24-hour clock.
 - Timetable patterns may differ by weekday (different hour blocks per day); do not assume one shared hour set across Mon–Sat.
@@ -16,10 +16,12 @@
 - Subject classes belong in a separate/openable view, not fully inline on the subject detail (keeps scroll short).
 - Onboarding should be an easy wizard: create semester → add all subjects → shared Mon–Sat week timetable (cell = subject × hour).
 - Semesters must be editable after creation; default date span should not assume a full year.
-- Holidays and exam weeks use semester blackout date ranges (blackouts must be cancellable), plus “No classes today” from Today’s classes ⋯ menu (optional reason).
+- Holidays and exam weeks use semester blackout date ranges (blackouts must be cancellable and always include a note shown on empty days), plus “No classes today” from Today’s classes ⋯ menu (required reason). Today ⋯ also has “Fill from timetable” and “Manage blackouts”; Subjects semester menu can open blackouts too.
+- Semesters can be deleted from Edit semester (cascades subjects, classes, claims, timetable, blackouts).
 - Today should lead with a large aggregate attendance %, then a “Day, date” heading, then today’s classes — no coaching/fluff copy; no settings entry on the home/Today screen.
 - Add class prefills from the last class that day (subject + start at prior end); date is always the selected day.
-- Claimed absences tint by type (yellow extracurricular, blue medical, pink CPCG); rejected stays red. Claims tab is a flat newest-first list with a “Needs attention” section for planned claims older than 5 days.
+- Claimed absences tint by type (yellow extracurricular, blue medical, pink CPCG); rejected stays red. CPCG is always all caps. Claims tab is newest-first with “Needs attention” for planned claims older than 5 days; continuous claims sharing event name + status + type are grouped; row title is Event Name.
+- Subjects may set optional course start/end dates that clamp timetable generation.
 
 ## Learned Workspace Facts
 

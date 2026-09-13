@@ -121,6 +121,7 @@ struct EditSemesterView: View {
     @State private var instructionEndDate = Date()
     @State private var endDate = Date()
     @State private var aggregateMin: Double = 85
+    @State private var confirmDelete = false
 
     var body: some View {
         NavigationStack {
@@ -153,6 +154,14 @@ struct EditSemesterView: View {
                 } header: {
                     Text("ESE eligibility")
                 }
+
+                Section {
+                    Button("Delete semester", role: .destructive) {
+                        confirmDelete = true
+                    }
+                } footer: {
+                    Text("Deletes all subjects, classes, claims, timetable, and blackouts for this semester.")
+                }
             }
             .navigationTitle("Edit Semester")
             .toolbar {
@@ -163,6 +172,16 @@ struct EditSemesterView: View {
                     Button("Save") { save() }
                         .disabled(!canSave)
                 }
+            }
+            .confirmationDialog(
+                "Delete \(semester.name)?",
+                isPresented: $confirmDelete,
+                titleVisibility: .visible
+            ) {
+                Button("Delete semester", role: .destructive) { deleteSemester() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This cannot be undone. All subjects, classes, and claims in this semester will be removed.")
             }
             .onAppear {
                 name = semester.name
@@ -197,6 +216,15 @@ struct EditSemesterView: View {
             filter: .futureOnly,
             in: modelContext
         )
+        try? modelContext.save()
+        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
+        NotificationScheduler.shared.reschedule(classes: all)
+        onDone()
+        dismiss()
+    }
+
+    private func deleteSemester() {
+        modelContext.delete(semester)
         try? modelContext.save()
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
