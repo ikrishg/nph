@@ -16,7 +16,7 @@ struct TodayView: View {
     /// Prefer a non-Sunday day for screenshots and when “today” is Sunday.
     private static func initialSelectedDay() -> Date {
         let calendar = Calendar.current
-        var day = calendar.startOfDay(for: .now)
+        let day = calendar.startOfDay(for: .now)
         if ProcessInfo.processInfo.arguments.contains("-screenshots") {
             for offset in 0..<7 {
                 guard let candidate = calendar.date(byAdding: .day, value: -offset, to: day) else { continue }

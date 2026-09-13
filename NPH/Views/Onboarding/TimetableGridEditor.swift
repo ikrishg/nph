@@ -149,7 +149,7 @@ struct TimetableDayEditor: View {
                 guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }
                 let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
                 let hour = min(max(comps.hour ?? 0, ClassDayHours.earliestHour), ClassDayHours.latestHour)
-                var minute = comps.minute ?? 0
+                let minute = comps.minute ?? 0
                 if end {
                     let endMinutes = hour * 60 + minute
                     let capped = min(endMinutes, ClassDayHours.latestHour * 60)
