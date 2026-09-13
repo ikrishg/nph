@@ -40,7 +40,7 @@ struct UnmarkedBacklogView: View {
                             .foregroundStyle(selectedIDs.contains(instance.persistentModelID) ? Color.accentColor : .secondary)
                     }
                     VStack(alignment: .leading) {
-                        Text(instance.subject?.name ?? "Class")
+                        Text(instance.subject?.displayCode ?? "Class")
                         Text(instance.start, format: .dateTime.weekday().month().day().hour(.defaultDigits(amPM: .omitted)).minute())
                             .font(.caption)
                             .foregroundStyle(.secondary)

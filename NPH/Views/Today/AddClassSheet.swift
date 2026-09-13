@@ -27,7 +27,7 @@ struct AddClassSheet: View {
                 } else {
                     Picker("Subject", selection: $selectedIndex) {
                         ForEach(subjects.indices, id: \.self) { index in
-                            Text(subjects[index].name).tag(index)
+                            Text(subjects[index].displayCode).tag(index)
                         }
                     }
                     LabeledContent("Date") {

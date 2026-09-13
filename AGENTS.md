@@ -9,6 +9,9 @@
 - Form inputs need clear labels; users must be able to delete generated class rows, not only mark them.
 - Product rules and copy should follow the Christite Handbook (Christ University).
 - Attendance % display: big standing is present+credited (Today) or present+credited+submitted+planned (subject cards); also show submitted, planned, and without-claims lines. Color bands: >85 green, >80 orange, >75 yellow, else red.
+- Subject cards use course code (not name); expected hours on the right; sort lowest standing % first. Without-claims floor subjects show without-claims big with no claim lines.
+- “Needed for minimum %” uses without-claims standing when that floor exists, otherwise planned claims; future presents raise both numerator and denominator `(N+n)/(T+n)`.
+- Next to the big % show `(presentWithPlanned / hoursConducted)`. No credits in UI.
 - Subject classes belong in a separate/openable view, not fully inline on the subject detail (keeps scroll short).
 - Onboarding should be an easy wizard: create semester → add all subjects → shared Mon–Sat week timetable (cell = subject × hour).
 - Semesters must be editable after creation; default date span should not assume a full year.

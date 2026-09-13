@@ -59,7 +59,7 @@ final class NotificationScheduler: NSObject {
 
         for instance in upcoming {
             let content = UNMutableNotificationContent()
-            let subjectName = instance.subject?.name ?? "Class"
+            let subjectName = instance.subject?.displayCode ?? "Class"
             content.title = subjectName
             content.body = "Mark attendance"
             content.categoryIdentifier = NotificationActions.categoryID

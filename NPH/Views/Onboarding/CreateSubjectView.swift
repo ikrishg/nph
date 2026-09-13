@@ -18,9 +18,7 @@ struct CreateSubjectView: View {
     let semester: Semester
     var onCreated: (() -> Void)? = nil
 
-    @State private var name = ""
     @State private var code = ""
-    @State private var credits = 2
     @State private var minWithClaims: Double = 75
     @State private var hasWithoutClaims = false
     @State private var minWithoutClaims: Double = 85
@@ -35,9 +33,7 @@ struct CreateSubjectView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Subject name", text: $name)
                     TextField("Course code", text: $code)
-                    Stepper("Credits: \(credits)", value: $credits, in: 0...10)
                 } header: {
                     Text("Subject")
                 }
@@ -74,7 +70,7 @@ struct CreateSubjectView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { save() }
-                        .disabled(name.isEmpty || code.isEmpty)
+                        .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .sheet(isPresented: $showTimetable, onDismiss: {
@@ -89,10 +85,11 @@ struct CreateSubjectView: View {
     }
 
     private func save() {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         let subject = Subject(
-            name: name,
-            code: code,
-            credits: credits,
+            name: trimmed,
+            code: trimmed,
+            credits: 0,
             gradingType: .notGraded,
             countsTowardCGPA: false,
             minPercentWithClaims: minWithClaims,

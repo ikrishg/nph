@@ -16,7 +16,7 @@ struct EditTimetableView: View {
     @State private var blocks: [TimetableBlockDraft] = []
 
     private var subjects: [Subject] {
-        semester.subjectList.sorted { $0.name < $1.name }
+        semester.subjectList.sorted { $0.displayCode < $1.displayCode }
     }
 
     private var filledBlockCount: Int {

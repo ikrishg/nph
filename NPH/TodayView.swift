@@ -87,7 +87,7 @@ struct TodayView: View {
             .sheet(isPresented: $showAddClass) {
                 if let semester = daySemester {
                     AddClassSheet(
-                        subjects: semester.subjectList.sorted { $0.name < $1.name },
+                        subjects: semester.subjectList.sorted { $0.displayCode < $1.displayCode },
                         day: selectedDay,
                         existingClasses: dayClasses,
                         onDone: { refresh() }
@@ -242,7 +242,10 @@ struct TodayView: View {
                     credited: computed?.attendance,
                     withSubmitted: computed?.withSubmitted,
                     withPlanned: computed?.withPlanned,
-                    withoutClaims: computed?.withoutClaims
+                    withoutClaims: computed?.withoutClaims,
+                    bigMode: .credited,
+                    presentWithPlannedHours: computed?.presentWithPlannedCount,
+                    hoursConducted: computed?.total
                 )
                 .padding(.vertical, 8)
             }
@@ -372,7 +375,7 @@ struct TodayView: View {
             return
         }
 
-        let subjects = semester.subjectList.sorted { $0.name < $1.name }
+        let subjects = semester.subjectList.sorted { $0.displayCode < $1.displayCode }
         computed = AttendanceEngine.computeAggregate(
             subjects: subjects.map { $0.asAttendanceInput() },
             aggregateMinPercent: semester.aggregateMinPercent
@@ -405,7 +408,7 @@ struct TodayClassRow: View {
                     .onTapGesture(perform: onToggleSelect)
             }
             VStack(alignment: .leading) {
-                Text(instance.subject?.name ?? "Class")
+                Text(instance.subject?.displayCode ?? "Class")
                     .font(.headline)
                 Text(timeLabel)
                     .font(.caption)
