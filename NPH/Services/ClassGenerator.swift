@@ -1,0 +1,353 @@
+//
+//  ClassGenerator.swift
+//  NPH
+//
+//  Weekly pattern is stored as TimetableSlot (and WeeklySlot for pure APIs).
+//  Default generate is future-only. Past backfill is an explicit opt-in path
+//  for mid-semester catch-up — it still skips existing (subject, start) pairs.
+//  Blackout calendar days never produce generated rows.
+//
+
+import Foundation
+import SwiftData
+
+struct WeeklySlot: Equatable, Sendable {
+    /// Calendar weekday: 1 = Sunday … 7 = Saturday (Calendar convention).
+    var weekday: Int
+    var hour: Int
+    var minute: Int
+    var durationMinutes: Int
+}
+
+enum ClassTimeFilter: Sendable {
+    /// Only `start > now` — default for regenerate; never resurrects deleted past rows.
+    case futureOnly
+    /// Only `start <= now` — explicit mid-semester backfill.
+    case pastOnly
+    /// Entire range (past + future) — typical when first adding a subject mid-semester.
+    case entireRange
+}
+
+enum ClassGenerator {
+    /// Inclusive blackout ranges as calendar day bounds.
+    struct BlackoutRange: Equatable, Sendable {
+        var start: Date
+        var end: Date
+    }
+
+    static func blackoutRanges(from semester: Semester) -> [BlackoutRange] {
+        semester.blackoutList.map {
+            BlackoutRange(start: $0.startDate, end: $0.endDate)
+        }
+    }
+
+    static func dayIsBlackedOut(
+        _ day: Date,
+        blackouts: [BlackoutRange],
+        calendar: Calendar = .current
+    ) -> Bool {
+        let startOfDay = calendar.startOfDay(for: day)
+        return blackouts.contains { range in
+            let start = calendar.startOfDay(for: range.start)
+            let end = calendar.startOfDay(for: range.end)
+            return startOfDay >= start && startOfDay <= end
+        }
+    }
+
+    /// Proposed class starts for a pattern. Pure — does not write.
+    static func proposedStarts(
+        slots: [WeeklySlot],
+        rangeStart: Date,
+        rangeEnd: Date,
+        filter: ClassTimeFilter = .futureOnly,
+        blackouts: [BlackoutRange] = [],
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> [(start: Date, end: Date)] {
+        var results: [(Date, Date)] = []
+        guard rangeStart <= rangeEnd else { return results }
+
+        var day = calendar.startOfDay(for: rangeStart)
+        let endDay = calendar.startOfDay(for: rangeEnd)
+
+        while day <= endDay {
+            if !dayIsBlackedOut(day, blackouts: blackouts, calendar: calendar) {
+                let weekday = calendar.component(.weekday, from: day)
+                for slot in slots where slot.weekday == weekday {
+                    var comps = calendar.dateComponents([.year, .month, .day], from: day)
+                    comps.hour = slot.hour
+                    comps.minute = slot.minute
+                    comps.second = 0
+                    guard let start = calendar.date(from: comps) else { continue }
+                    switch filter {
+                    case .futureOnly:
+                        guard start > now else { continue }
+                    case .pastOnly:
+                        guard start <= now else { continue }
+                    case .entireRange:
+                        break
+                    }
+                    guard let end = calendar.date(byAdding: .minute, value: slot.durationMinutes, to: start)
+                    else { continue }
+                    // Include the last calendar day even when `rangeEnd` is start-of-day.
+                    if calendar.startOfDay(for: start) <= endDay {
+                        results.append((start, end))
+                    }
+                }
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return results
+    }
+
+    /// Inserts unmarked generated rows, skipping any existing (subject, start) pair.
+    @MainActor
+    @discardableResult
+    static func generate(
+        for subject: Subject,
+        slots: [WeeklySlot],
+        rangeStart: Date,
+        rangeEnd: Date,
+        filter: ClassTimeFilter = .futureOnly,
+        blackouts: [BlackoutRange] = [],
+        in context: ModelContext,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> (inserted: Int, batchID: UUID) {
+        let resolvedBlackouts: [BlackoutRange]
+        if blackouts.isEmpty, let semester = subject.semester {
+            resolvedBlackouts = blackoutRanges(from: semester)
+        } else {
+            resolvedBlackouts = blackouts
+        }
+
+        let batchID = UUID()
+        let existingStarts = Set(subject.classList.map(\.start.timeIntervalSince1970))
+        let proposed = proposedStarts(
+            slots: slots,
+            rangeStart: rangeStart,
+            rangeEnd: rangeEnd,
+            filter: filter,
+            blackouts: resolvedBlackouts,
+            now: now,
+            calendar: calendar
+        )
+
+        var inserted = 0
+        for (start, end) in proposed {
+            if existingStarts.contains(start.timeIntervalSince1970) { continue }
+            let row = ClassInstance(
+                start: start,
+                end: end,
+                status: .unmarked,
+                origin: .generated,
+                generationBatchID: batchID,
+                subject: subject
+            )
+            context.insert(row)
+            inserted += 1
+        }
+
+        if subject.firstClassDate == nil {
+            subject.firstClassDate = subject.classList.map(\.start).min()
+        }
+        subject.lastClassDate = subject.classList.map(\.start).max()
+
+        try? context.save()
+        return (inserted, batchID)
+    }
+
+    /// Generate from every filled semester timetable slot (grouped by subject).
+    @MainActor
+    @discardableResult
+    static func generateFromTimetable(
+        semester: Semester,
+        filter: ClassTimeFilter = .entireRange,
+        in context: ModelContext,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> Int {
+        let blackouts = blackoutRanges(from: semester)
+        var total = 0
+        let grouped = Dictionary(grouping: semester.timetableSlotList) { slot in
+            slot.subject?.persistentModelID
+        }
+        for (_, slots) in grouped {
+            guard let subject = slots.first?.subject else { continue }
+            let weekly = slots.map(\.asWeeklySlot)
+            let result = generate(
+                for: subject,
+                slots: weekly,
+                rangeStart: semester.startDate,
+                rangeEnd: semester.classGenerationEndDate,
+                filter: filter,
+                blackouts: blackouts,
+                in: context,
+                now: now,
+                calendar: calendar
+            )
+            total += result.inserted
+        }
+        return total
+    }
+
+    /// Future-only delete of generated classes. Manual rows are never swept.
+    @MainActor
+    @discardableResult
+    static func deleteFutureGenerated(
+        for subject: Subject,
+        batchID: UUID? = nil,
+        from startInclusive: Date? = nil,
+        to endInclusive: Date? = nil,
+        in context: ModelContext,
+        now: Date = .now
+    ) -> Int {
+        var deleted = 0
+        let targets = subject.classList.filter { instance in
+            guard instance.origin == .generated else { return false }
+            guard instance.start > now else { return false }
+            if let batchID, instance.generationBatchID != batchID { return false }
+            if let startInclusive, instance.start < startInclusive { return false }
+            if let endInclusive, instance.start > endInclusive { return false }
+            return true
+        }
+        for instance in targets {
+            context.delete(instance)
+            deleted += 1
+        }
+        try? context.save()
+        return deleted
+    }
+
+    /// Deletes unmarked generated rows that fall on calendar days in `range`.
+    /// Preserves marked rows and all manual rows.
+    @MainActor
+    @discardableResult
+    static func deleteUnmarkedGenerated(
+        in semester: Semester,
+        from startDay: Date,
+        to endDay: Date,
+        in context: ModelContext,
+        calendar: Calendar = .current
+    ) -> Int {
+        let start = calendar.startOfDay(for: startDay)
+        let end = calendar.startOfDay(for: endDay)
+        var deleted = 0
+        for subject in semester.subjectList {
+            let targets = subject.classList.filter { instance in
+                guard instance.origin == .generated else { return false }
+                guard instance.status == .unmarked else { return false }
+                let day = calendar.startOfDay(for: instance.start)
+                return day >= start && day <= end
+            }
+            for instance in targets {
+                context.delete(instance)
+                deleted += 1
+            }
+        }
+        try? context.save()
+        return deleted
+    }
+
+    /// One-day blackout for “No classes today”: upsert Blackout + clear unmarked generated.
+    @MainActor
+    @discardableResult
+    static func applyNoClassesDay(
+        semester: Semester,
+        day: Date,
+        note: String = "No classes",
+        in context: ModelContext,
+        calendar: Calendar = .current
+    ) -> Blackout {
+        let dayStart = calendar.startOfDay(for: day)
+        if let existing = semester.blackoutList.first(where: {
+            calendar.isDate($0.startDate, inSameDayAs: dayStart)
+                && calendar.isDate($0.endDate, inSameDayAs: dayStart)
+        }) {
+            _ = deleteUnmarkedGenerated(
+                in: semester,
+                from: dayStart,
+                to: dayStart,
+                in: context,
+                calendar: calendar
+            )
+            return existing
+        }
+        let blackout = Blackout(
+            startDate: dayStart,
+            endDate: dayStart,
+            note: note,
+            semester: semester
+        )
+        context.insert(blackout)
+        _ = deleteUnmarkedGenerated(
+            in: semester,
+            from: dayStart,
+            to: dayStart,
+            in: context,
+            calendar: calendar
+        )
+        try? context.save()
+        return blackout
+    }
+
+    /// Removes blackouts covering `day` and regenerates classes from the timetable.
+    @MainActor
+    @discardableResult
+    static func cancelNoClassesDay(
+        semester: Semester,
+        day: Date,
+        in context: ModelContext,
+        calendar: Calendar = .current
+    ) -> Bool {
+        let dayStart = calendar.startOfDay(for: day)
+        let exactDay = semester.blackoutList.filter {
+            calendar.isDate($0.startDate, inSameDayAs: dayStart)
+                && calendar.isDate($0.endDate, inSameDayAs: dayStart)
+        }
+        let matches = exactDay.isEmpty
+            ? semester.blackoutList.filter { $0.contains(dayStart, calendar: calendar) }
+            : exactDay
+        guard !matches.isEmpty else { return false }
+        for blackout in matches {
+            context.delete(blackout)
+        }
+        try? context.save()
+        regenerateAfterBlackoutChange(semester: semester, in: context)
+        return true
+    }
+
+    /// After removing a blackout range, refill generated classes that were skipped.
+    @MainActor
+    static func regenerateAfterBlackoutChange(
+        semester: Semester,
+        in context: ModelContext
+    ) {
+        _ = generateFromTimetable(
+            semester: semester,
+            filter: .entireRange,
+            in: context
+        )
+    }
+
+    @MainActor
+    static func addManual(
+        for subject: Subject,
+        start: Date,
+        end: Date,
+        in context: ModelContext
+    ) -> ClassInstance {
+        let row = ClassInstance(
+            start: start,
+            end: end,
+            status: .unmarked,
+            origin: .manual,
+            generationBatchID: nil,
+            subject: subject
+        )
+        context.insert(row)
+        try? context.save()
+        return row
+    }
+}
