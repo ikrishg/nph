@@ -56,15 +56,26 @@ struct AttendanceStatusControl: View {
                 .font(.subheadline)
                 .foregroundStyle(.green)
         case .absent:
-            Label("Absent", systemImage: "xmark.circle.fill")
+            Label(absentTitle, systemImage: "xmark.circle.fill")
                 .labelStyle(.titleAndIcon)
                 .font(.subheadline)
-                .foregroundStyle(.red)
+                .foregroundStyle(ClaimDisplayColor.absentTint(for: instance.claim))
         case .unmarked:
             Label("Mark", systemImage: "circle")
                 .labelStyle(.titleAndIcon)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var absentTitle: String {
+        guard let claim = instance.claim, claim.status != .rejected else {
+            return "Absent"
+        }
+        switch claim.type {
+        case .extracurricular: return "Extra"
+        case .medical: return "Medical"
+        case .cpcg: return "CPCG"
         }
     }
 }
@@ -114,7 +125,6 @@ struct AttendanceSwipeModifier: ViewModifier {
                 }
             }
             .swipeActions(edge: .leading) {
-                // Filing marks the class absent; allow from unmarked/absent (not present).
                 if instance.status != .present, let onClaim {
                     Button(action: onClaim) {
                         Label(instance.claim == nil ? "Claim" : "Edit claim", systemImage: "paperclip")

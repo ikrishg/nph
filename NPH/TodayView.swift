@@ -18,6 +18,12 @@ struct TodayView: View {
     @State private var showUnmarked = false
     @State private var computed: AggregateAttendanceResult?
     @State private var dayClasses: [ClassInstance] = []
+    @State private var isSelecting = false
+    @State private var selectedIDs: Set<PersistentIdentifier> = []
+    @State private var showNoClassesReason = false
+    @State private var noClassesReason = ""
+    @State private var showBulkClaim = false
+    @State private var confirmBulkDelete = false
 
     private var calendar: Calendar { .current }
 
@@ -37,6 +43,14 @@ struct TodayView: View {
 
     private var dayAlreadyBlackedOut: Bool {
         daySemester?.isBlackedOut(selectedDay) == true
+    }
+
+    private var selectedInstances: [ClassInstance] {
+        dayClasses.filter { selectedIDs.contains($0.persistentModelID) }
+    }
+
+    private var dayHeading: String {
+        selectedDay.formatted(.dateTime.weekday(.wide).month(.wide).day())
     }
 
     var body: some View {
@@ -66,48 +80,7 @@ struct TodayView: View {
                 }
             }
             .navigationTitle(navigationTitleText)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 8) {
-                        Button {
-                            shiftDay(by: -1)
-                        } label: {
-                            Image(systemName: "chevron.left")
-                        }
-                        .accessibilityLabel("Previous day")
-
-                        DatePicker(
-                            "Day",
-                            selection: $selectedDay,
-                            displayedComponents: .date
-                        )
-                        .labelsHidden()
-                        .datePickerStyle(.compact)
-                        .accessibilityLabel("Selected date")
-                    }
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if !isSelectedToday {
-                        Button("Today") {
-                            selectedDay = calendar.startOfDay(for: .now)
-                        }
-                    }
-                    Button {
-                        shiftDay(by: 1)
-                    } label: {
-                        Image(systemName: "chevron.right")
-                    }
-                    .accessibilityLabel("Next day")
-                    if daySemester != nil {
-                        Button {
-                            showAddClass = true
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .accessibilityLabel("Add class")
-                    }
-                }
-            }
+            .toolbar { toolbarContent }
             .sheet(isPresented: $showOnboarding) {
                 OnboardingWizardView()
             }
@@ -115,7 +88,8 @@ struct TodayView: View {
                 if let semester = daySemester {
                     AddClassSheet(
                         subjects: semester.subjectList.sorted { $0.name < $1.name },
-                        initialStart: selectedDay,
+                        day: selectedDay,
+                        existingClasses: dayClasses,
                         onDone: { refresh() }
                     )
                 }
@@ -124,13 +98,53 @@ struct TodayView: View {
                 FileClaimView(instance: instance)
                     .onDisappear { refresh() }
             }
+            .sheet(isPresented: $showBulkClaim) {
+                BulkFileClaimView(instances: selectedInstances) {
+                    exitSelection()
+                    refresh()
+                }
+            }
+            .alert("No classes today", isPresented: $showNoClassesReason) {
+                TextField("Reason", text: $noClassesReason)
+                Button("Cancel", role: .cancel) {
+                    noClassesReason = ""
+                }
+                Button("Confirm") {
+                    guard let semester = daySemester else { return }
+                    let note = noClassesReason.trimmingCharacters(in: .whitespacesAndNewlines)
+                    _ = ClassGenerator.applyNoClassesDay(
+                        semester: semester,
+                        day: selectedDay,
+                        note: note.isEmpty ? "No classes" : note,
+                        in: modelContext
+                    )
+                    noClassesReason = ""
+                    rescheduleNotifications()
+                    refresh()
+                }
+            } message: {
+                Text("Optional note for this blackout day.")
+            }
+            .confirmationDialog(
+                "Delete \(selectedIDs.count) class\(selectedIDs.count == 1 ? "" : "es")?",
+                isPresented: $confirmBulkDelete,
+                titleVisibility: .visible
+            ) {
+                Button("Delete", role: .destructive) {
+                    bulkDelete()
+                }
+                Button("Cancel", role: .cancel) {}
+            }
             .navigationDestination(isPresented: $showUnmarked) {
                 if let semester = daySemester {
                     UnmarkedBacklogView(semester: semester, onChanged: { refresh() })
                 }
             }
             .onAppear { refresh() }
-            .onChange(of: selectedDay) { _, _ in refresh() }
+            .onChange(of: selectedDay) { _, _ in
+                exitSelection()
+                refresh()
+            }
             .onChange(of: allClasses.count) { _, _ in refresh() }
             .onChange(of: semesters.count) { _, _ in refresh() }
             .onChange(of: showUnmarked) { _, isShowing in
@@ -138,6 +152,67 @@ struct TodayView: View {
             }
             .onChange(of: showOnboarding) { _, isShowing in
                 if !isShowing { refresh() }
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            HStack(spacing: 8) {
+                Button {
+                    shiftDay(by: -1)
+                } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .accessibilityLabel("Previous day")
+
+                DatePicker(
+                    "Day",
+                    selection: $selectedDay,
+                    displayedComponents: .date
+                )
+                .labelsHidden()
+                .datePickerStyle(.compact)
+                .accessibilityLabel("Selected date")
+            }
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if isSelecting {
+                Button("Done") { exitSelection() }
+            } else {
+                if !isSelectedToday {
+                    Button("Today") {
+                        selectedDay = calendar.startOfDay(for: .now)
+                    }
+                }
+                Button {
+                    shiftDay(by: 1)
+                } label: {
+                    Image(systemName: "chevron.right")
+                }
+                .accessibilityLabel("Next day")
+                if daySemester != nil {
+                    Button {
+                        showAddClass = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Add class")
+                }
+            }
+        }
+        if isSelecting {
+            ToolbarItemGroup(placement: .bottomBar) {
+                Button("File claims") {
+                    showBulkClaim = true
+                }
+                .disabled(selectedIDs.isEmpty)
+                Spacer()
+                Button("Delete", role: .destructive) {
+                    confirmBulkDelete = true
+                }
+                .disabled(selectedIDs.isEmpty)
             }
         }
     }
@@ -163,35 +238,21 @@ struct TodayView: View {
     private func dayContent(semester: Semester) -> some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Attendance")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if let aggregate = computed, aggregate.hasData, let attendance = aggregate.attendance {
-                        Text("\(AttendanceEngine.displayPercent(attendance), specifier: "%.1f")%")
-                            .font(.largeTitle.weight(.semibold))
-                            .fontDesign(.rounded)
-                            .monospacedDigit()
-                            .accessibilityLabel(
-                                "Semester aggregate attendance \(AttendanceEngine.displayPercent(attendance), specifier: "%.1f") percent"
-                            )
-                        if let binding = aggregate.binding,
-                           let slack = aggregate.classesOfSlack,
-                           let threshold = aggregate.bindingThreshold {
-                            Text("\(binding.displayName) \(Int(threshold))% · \(slack) left")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        Text("—")
-                            .font(.largeTitle.weight(.semibold))
-                            .fontDesign(.rounded)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("No attendance data yet")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                AttendanceBreakdownLines(
+                    credited: computed?.attendance,
+                    withSubmitted: computed?.withSubmitted,
+                    withPlanned: computed?.withPlanned,
+                    withoutClaims: computed?.withoutClaims
+                )
                 .padding(.vertical, 8)
+            }
+
+            Section {
+                Text(dayHeading)
+                    .font(.title3.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                    .listRowBackground(Color.clear)
             }
 
             if let aggregate = computed, aggregate.unmarkedInPastCount > 0 {
@@ -207,7 +268,7 @@ struct TodayView: View {
                 }
             }
 
-            Section(isSelectedToday ? "Today's classes" : "Classes") {
+            Section {
                 if dayClasses.isEmpty {
                     Text(dayAlreadyBlackedOut ? "Blacked out" : "Nothing scheduled")
                         .foregroundStyle(.secondary)
@@ -215,44 +276,93 @@ struct TodayView: View {
                     ForEach(dayClasses) { instance in
                         TodayClassRow(
                             instance: instance,
+                            isSelecting: isSelecting,
+                            isSelected: selectedIDs.contains(instance.persistentModelID),
+                            onToggleSelect: { toggleSelection(instance) },
                             onClaim: { claimTarget = instance },
                             onChanged: { refresh() }
                         )
                     }
                 }
-            }
-
-            Section {
-                if dayAlreadyBlackedOut {
-                    Button(role: .destructive) {
-                        guard let semester = daySemester else { return }
-                        _ = ClassGenerator.cancelNoClassesDay(
-                            semester: semester,
-                            day: selectedDay,
-                            in: modelContext
-                        )
-                        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-                        NotificationScheduler.shared.reschedule(classes: all)
-                        refresh()
-                    } label: {
-                        Label("Cancel no classes", systemImage: "calendar.badge.plus")
-                    }
-                } else {
-                    Button {
-                        _ = ClassGenerator.applyNoClassesDay(
-                            semester: semester,
-                            day: selectedDay,
-                            in: modelContext
-                        )
-                        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-                        NotificationScheduler.shared.reschedule(classes: all)
-                        refresh()
-                    } label: {
-                        Label("No classes today", systemImage: "calendar.badge.minus")
-                    }
-                }
+            } header: {
+                classesHeader
             }
         }
+    }
+
+    private var classesHeader: some View {
+        HStack {
+            Text(isSelectedToday ? "Today's classes" : "Classes")
+            Spacer()
+            if !dayClasses.isEmpty || daySemester != nil {
+                Menu {
+                    if dayAlreadyBlackedOut {
+                        Button("Cancel no classes", role: .destructive) {
+                            guard let semester = daySemester else { return }
+                            _ = ClassGenerator.cancelNoClassesDay(
+                                semester: semester,
+                                day: selectedDay,
+                                in: modelContext
+                            )
+                            rescheduleNotifications()
+                            refresh()
+                        }
+                    } else {
+                        Button("No classes today") {
+                            noClassesReason = ""
+                            showNoClassesReason = true
+                        }
+                    }
+                    Divider()
+                    if !dayClasses.isEmpty {
+                        Button(isSelecting ? "Done selecting" : "Select") {
+                            if isSelecting {
+                                exitSelection()
+                            } else {
+                                isSelecting = true
+                            }
+                        }
+                        Button("Select all") {
+                            isSelecting = true
+                            selectedIDs = Set(dayClasses.map(\.persistentModelID))
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Classes actions")
+            }
+        }
+        .textCase(nil)
+    }
+
+    private func toggleSelection(_ instance: ClassInstance) {
+        let id = instance.persistentModelID
+        if selectedIDs.contains(id) {
+            selectedIDs.remove(id)
+        } else {
+            selectedIDs.insert(id)
+        }
+    }
+
+    private func exitSelection() {
+        isSelecting = false
+        selectedIDs = []
+    }
+
+    private func bulkDelete() {
+        for instance in selectedInstances {
+            modelContext.delete(instance)
+        }
+        try? modelContext.save()
+        rescheduleNotifications()
+        exitSelection()
+        refresh()
+    }
+
+    private func rescheduleNotifications() {
+        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
+        NotificationScheduler.shared.reschedule(classes: all)
     }
 
     private func refresh() {
@@ -281,25 +391,39 @@ struct TodayView: View {
 struct TodayClassRow: View {
     @Environment(\.modelContext) private var modelContext
     let instance: ClassInstance
+    var isSelecting: Bool = false
+    var isSelected: Bool = false
+    var onToggleSelect: () -> Void = {}
     var onClaim: () -> Void
     var onChanged: () -> Void = {}
 
     var body: some View {
         HStack {
+            if isSelecting {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .onTapGesture(perform: onToggleSelect)
+            }
             VStack(alignment: .leading) {
                 Text(instance.subject?.name ?? "Class")
                     .font(.headline)
-                Text(instance.start..<instance.end, format: .interval.hour().minute())
+                Text(timeLabel)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            AttendanceStatusControl(instance: instance, onChanged: onChanged)
+            if !isSelecting {
+                AttendanceStatusControl(instance: instance, onChanged: onChanged)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isSelecting { onToggleSelect() }
         }
         .attendanceSwipe(
             instance: instance,
-            onClaim: onClaim,
-            onDelete: {
+            onClaim: isSelecting ? nil : onClaim,
+            onDelete: isSelecting ? nil : {
                 modelContext.delete(instance)
                 try? modelContext.save()
                 rescheduleNotifications()
@@ -307,6 +431,12 @@ struct TodayClassRow: View {
             },
             onChanged: onChanged
         )
+    }
+
+    private var timeLabel: String {
+        let start = instance.start.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+        let end = instance.end.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+        return "\(start)–\(end)"
     }
 
     private func rescheduleNotifications() {

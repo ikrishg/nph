@@ -1,0 +1,170 @@
+//
+//  AttendanceDisplay.swift
+//  NPH
+//
+//  Shared attendance percent colors and claim status styling.
+//
+
+import SwiftUI
+
+enum AttendanceStandingColor {
+    /// Big credited % (and planned % on subject cards) band colors.
+    static func forPercent(_ percent: Double) -> Color {
+        if percent > 85 { return .green }
+        if percent > 80 { return .orange }
+        if percent > 75 { return .yellow }
+        return .red
+    }
+
+    static func forFraction(_ fraction: Double) -> Color {
+        forPercent(fraction * 100.0)
+    }
+}
+
+enum ClaimDisplayColor {
+    static func forStatus(_ status: ClaimStatus) -> Color {
+        switch status {
+        case .credited: return .green
+        case .submitted: return .orange
+        case .planned: return .yellow
+        case .rejected: return .red
+        }
+    }
+
+    /// Absent row tint when a claim is attached.
+    static func absentTint(for claim: Claim?) -> Color {
+        guard let claim else { return .red }
+        if claim.status == .rejected { return .red }
+        switch claim.type {
+        case .extracurricular: return .yellow
+        case .medical: return .blue
+        case .cpcg: return .pink
+        }
+    }
+}
+
+enum ClassDayHours {
+    static let earliestHour = 6
+    static let latestHour = 18
+
+    /// Clamp a class start so the 60-minute session stays inside 06:00–18:00.
+    static func clampClassStart(_ date: Date, calendar: Calendar = .current) -> Date {
+        var comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let minutes = (comps.hour ?? earliestHour) * 60 + (comps.minute ?? 0)
+        let minMinutes = earliestHour * 60
+        let maxStartMinutes = latestHour * 60 - ClassDuration.minutes
+        let clamped = min(max(minutes, minMinutes), maxStartMinutes)
+        comps.hour = clamped / 60
+        comps.minute = clamped % 60
+        comps.second = 0
+        return calendar.date(from: comps) ?? date
+    }
+
+    /// Combine a calendar day with the time-of-day from another date, then clamp.
+    static func combine(day: Date, timeFrom: Date, calendar: Calendar = .current) -> Date {
+        let dayParts = calendar.dateComponents([.year, .month, .day], from: day)
+        let timeParts = calendar.dateComponents([.hour, .minute], from: timeFrom)
+        var comps = DateComponents()
+        comps.year = dayParts.year
+        comps.month = dayParts.month
+        comps.day = dayParts.day
+        comps.hour = timeParts.hour
+        comps.minute = timeParts.minute
+        let merged = calendar.date(from: comps) ?? day
+        return clampClassStart(merged, calendar: calendar)
+    }
+}
+
+struct AttendanceBreakdownLines: View {
+    var credited: Double?
+    var withSubmitted: Double?
+    var withPlanned: Double?
+    var withoutClaims: Double?
+    var bigIsPlanned: Bool = false
+
+    private var bigFraction: Double? {
+        bigIsPlanned ? withPlanned : credited
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Attendance")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            if let big = bigFraction {
+                Text(percentText(big))
+                    .font(.largeTitle.weight(.semibold))
+                    .fontDesign(.rounded)
+                    .monospacedDigit()
+                    .foregroundStyle(AttendanceStandingColor.forFraction(big))
+            } else {
+                Text("—")
+                    .font(.largeTitle.weight(.semibold))
+                    .fontDesign(.rounded)
+                    .foregroundStyle(.secondary)
+            }
+
+            if credited != nil || withSubmitted != nil || withPlanned != nil || withoutClaims != nil {
+                VStack(alignment: .leading, spacing: 4) {
+                    if bigIsPlanned, let credited {
+                        Text("Credited: \(percentText(credited))")
+                    }
+                    line(
+                        submitted: withSubmitted,
+                        planned: withPlanned
+                    )
+                    if let withoutClaims {
+                        Text("Without claims: \(percentText(withoutClaims))")
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func percentText(_ fraction: Double) -> String {
+        String(format: "%.1f%%", AttendanceEngine.displayPercent(fraction))
+    }
+
+    @ViewBuilder
+    private func line(submitted: Double?, planned: Double?) -> some View {
+        let submittedText = submitted.map { "Submitted Claims: \(percentText($0))" }
+        let plannedText = planned.map { "Planned claims: \(percentText($0))" }
+        switch (submittedText, plannedText) {
+        case let (s?, p?):
+            Text("\(s) • \(p)")
+        case let (s?, nil):
+            Text(s)
+        case let (nil, p?):
+            Text(p)
+        case (nil, nil):
+            EmptyView()
+        }
+    }
+}
+
+struct SubjectMissMessage: View {
+    let attendance: SubjectAttendanceResult
+
+    var body: some View {
+        if let needed = attendance.classesNeededToReachMinimum, needed > 0 {
+            Text(needed == Int.max
+                ? "Attendance is below the minimum"
+                : "\(needed) needed for minimum %")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.red)
+        } else if let remaining = attendance.skipBudget?.remaining, remaining > 0 {
+            Text("\(remaining) class\(remaining == 1 ? "" : "es") can be missed")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.green)
+        } else {
+            Text("Missing another class will lead to attendance shortage")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.yellow)
+        }
+    }
+}

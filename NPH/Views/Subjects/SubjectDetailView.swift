@@ -11,41 +11,35 @@ struct SubjectDetailView: View {
     @Bindable var subject: Subject
 
     @State private var attendance: SubjectAttendanceResult?
-    @State private var grade: SubjectGradeResult?
     @State private var showAddClass = false
     @State private var showEditTimetable = false
     @State private var showBlackouts = false
     @State private var showEdit = false
     @State private var showEditSemester = false
-    @State private var showAddAssessment = false
-    @State private var editingAssessment: Assessment?
     @State private var newClassStart = Date()
 
     var body: some View {
         List {
-            attendanceSection
-            gradesSection
+            Section {
+                AttendanceBreakdownLines(
+                    credited: attendance?.attendance,
+                    withSubmitted: attendance?.withSubmitted,
+                    withPlanned: attendance?.withPlanned,
+                    withoutClaims: attendance?.withoutClaims,
+                    bigIsPlanned: true
+                )
+                .padding(.vertical, 4)
+                if let attendance, attendance.hasData {
+                    SubjectMissMessage(attendance: attendance)
+                }
+            }
+
             Section {
                 NavigationLink {
                     SubjectClassesView(subject: subject, onChanged: { refresh() })
                 } label: {
                     LabeledContent("Classes", value: "\(subject.classList.count)")
                 }
-            }
-            Section {
-                TextField(
-                    "Official final %",
-                    value: Binding(
-                        get: { subject.officialFinalGrade },
-                        set: {
-                            subject.officialFinalGrade = $0
-                            try? modelContext.save()
-                            refresh()
-                        }
-                    ),
-                    format: .number,
-                    prompt: Text("From marksheet")
-                )
             }
         }
         .navigationTitle(subject.name)
@@ -96,96 +90,20 @@ struct SubjectDetailView: View {
             }
         }
         .sheet(isPresented: $showEdit) {
-            EditSubjectView(subject: subject) { refresh() }
-        }
-        .sheet(isPresented: $showAddAssessment) {
-            AddAssessmentView(subject: subject) { refresh() }
-        }
-        .sheet(item: $editingAssessment) { assessment in
-            EditAssessmentView(assessment: assessment) { refresh() }
-        }
-    }
-
-    @ViewBuilder
-    private var attendanceSection: some View {
-        Section("Attendance") {
-            if let attendance, attendance.hasData, let pct = attendance.attendance {
-                LabeledContent("Standing") {
-                    Text("\(AttendanceEngine.displayPercent(pct), specifier: "%.1f")%")
-                }
-                if let budget = attendance.skipBudget, budget.remaining >= 0 {
-                    LabeledContent("Skips left") {
-                        Text("\(budget.remaining)")
-                    }
-                }
-            } else {
-                LabeledContent("Standing", value: "—")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var gradesSection: some View {
-        Section("Grades") {
-            if let grade {
-                if grade.isOfficial, let pct = grade.percent {
-                    LabeledContent("Official final") {
-                        Text("\(pct, format: .number.precision(.fractionLength(1)))%")
-                    }
-                } else if let soFar = grade.percentageSoFar {
-                    LabeledContent("So far") {
-                        Text("\(soFar, format: .number.precision(.fractionLength(1)))%")
-                    }
-                } else {
-                    LabeledContent("So far", value: "—")
-                }
-            }
-
-            ForEach(subject.assessmentList.sorted { $0.name < $1.name }) { assessment in
-                Button {
-                    editingAssessment = assessment
-                } label: {
-                    AssessmentSummaryRow(
-                        assessment: assessment,
-                        attendanceFraction: attendance?.attendance
-                    )
-                }
-                .buttonStyle(.plain)
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    Button(role: .destructive) {
-                        modelContext.delete(assessment)
-                        try? modelContext.save()
-                        refresh()
-                    } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                }
-                .contextMenu {
-                    Button("Edit") { editingAssessment = assessment }
-                    Button("Delete", role: .destructive) {
-                        modelContext.delete(assessment)
-                        try? modelContext.save()
-                        refresh()
-                    }
-                }
-            }
-
-            Button("Add assessment") { showAddAssessment = true }
-            if subject.assessmentList.isEmpty {
-                Button("Use Christ CIA + ESE template") {
-                    ChristAssessmentTemplate.insertStandardTheory(into: subject, in: modelContext)
-                    try? modelContext.save()
-                    refresh()
-                }
-            }
+            EditSubjectView(subject: subject, onDone: { refresh() })
         }
     }
 
     private var addClassSheet: some View {
         NavigationStack {
             Form {
-                DatePicker("Start", selection: $newClassStart)
-                Text("Duration is always \(ClassDuration.minutes) minutes.")
+                DatePicker(
+                    "Start",
+                    selection: $newClassStart,
+                    displayedComponents: [.date, .hourAndMinute]
+                )
+                .environment(\.locale, Locale(identifier: "en_GB"))
+                Text("Classes run between 06:00 and 18:00. Duration is \(ClassDuration.minutes) minutes.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -196,14 +114,15 @@ struct SubjectDetailView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
+                        let start = ClassDayHours.clampClassStart(newClassStart)
                         let end = Calendar.current.date(
                             byAdding: .minute,
                             value: ClassDuration.minutes,
-                            to: newClassStart
-                        ) ?? newClassStart
+                            to: start
+                        ) ?? start
                         _ = ClassGenerator.addManual(
                             for: subject,
-                            start: newClassStart,
+                            start: start,
                             end: end,
                             in: modelContext
                         )
@@ -214,265 +133,28 @@ struct SubjectDetailView: View {
                     }
                 }
             }
+            .onAppear {
+                let last = subject.classList.sorted { $0.start < $1.start }.last
+                if let last {
+                    newClassStart = ClassDayHours.clampClassStart(last.end)
+                } else {
+                    newClassStart = ClassDayHours.clampClassStart(.now)
+                }
+            }
+            .onChange(of: newClassStart) { _, value in
+                let clamped = ClassDayHours.clampClassStart(value)
+                if clamped != value { newClassStart = clamped }
+            }
         }
     }
 
     private func refresh() {
         let aggregateMin = subject.semester?.aggregateMinPercent ?? 85
-        let attendanceResult = AttendanceEngine.computeSubject(
+        attendance = AttendanceEngine.computeSubject(
             subject.asAttendanceInput(),
             aggregateMinPercent: aggregateMin,
             aggregateAttendance: nil
         )
-        attendance = attendanceResult
-        grade = GradeEngine.computeSubject(
-            subject.asGradeInput(attendanceFraction: attendanceResult.attendance)
-        )
-    }
-}
-
-struct AssessmentSummaryRow: View {
-    let assessment: Assessment
-    var attendanceFraction: Double?
-
-    private var scoreText: String {
-        if assessment.kind == .attendance {
-            guard let fraction = attendanceFraction else { return "Waiting on attendance" }
-            let marks = AttendanceMarksScale.marks(forAttendance: fraction)
-            return "\(Int(marks)) / \(Int(assessment.maxMarks))"
-        }
-        if let scored = assessment.scoredMarks {
-            return "\(scored.formatted()) / \(assessment.maxMarks.formatted())"
-        }
-        return "Not graded"
-    }
-
-    private var contribution: Double {
-        assessment.scaledToMarks > 0 ? assessment.scaledToMarks : assessment.maxMarks
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(assessment.name.isEmpty ? "Untitled" : assessment.name)
-                    .font(.headline)
-                Spacer()
-                if assessment.kind == .attendance {
-                    Text("Attendance")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Text("Score \(scoreText) · contributes \(contribution.formatted())")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 2)
-    }
-}
-
-struct EditAssessmentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.dismiss) private var dismiss
-    @Bindable var assessment: Assessment
-    var onDone: () -> Void
-
-    @State private var name = ""
-    @State private var kind: AssessmentKind = .standard
-    @State private var maxMarksText = ""
-    @State private var scaledToText = ""
-    @State private var scoreText = ""
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Assessment name", text: $name)
-                    Picker("Type", selection: $kind) {
-                        Text("Standard (enter score)").tag(AssessmentKind.standard)
-                        Text("Attendance (auto from %)").tag(AssessmentKind.attendance)
-                    }
-                    .onChange(of: kind) { _, newValue in
-                        if newValue == .attendance {
-                            if name.trimmingCharacters(in: .whitespaces).isEmpty {
-                                name = "Attendance"
-                            }
-                            maxMarksText = "\(Int(AttendanceMarksScale.maxMarks))"
-                            if (Double(scaledToText) ?? 0) <= 0 {
-                                scaledToText = "\(Int(AttendanceMarksScale.maxMarks))"
-                            }
-                            scoreText = ""
-                        }
-                    }
-                }
-
-                Section {
-                    LabeledContent("Maximum marks") {
-                        TextField("Out of", text: $maxMarksText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .disabled(kind == .attendance)
-                    }
-
-                    LabeledContent("Scaled down to") {
-                        TextField("Course contribution", text: $scaledToText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-
-                    if kind == .standard {
-                        TextField("Score so far (optional)", text: $scoreText)
-                            .keyboardType(.decimalPad)
-                    } else {
-                        Text(AttendanceMarksScale.handbookHelp)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Section {
-                    Button("Delete assessment", role: .destructive) {
-                        modelContext.delete(assessment)
-                        try? modelContext.save()
-                        onDone()
-                        dismiss()
-                    }
-                }
-            }
-            .navigationTitle("Edit Assessment")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .onAppear {
-                name = assessment.name
-                kind = assessment.kind
-                maxMarksText = assessment.maxMarks.formatted()
-                let scaled = assessment.scaledToMarks > 0 ? assessment.scaledToMarks : assessment.maxMarks
-                scaledToText = scaled.formatted()
-                if let scored = assessment.scoredMarks {
-                    scoreText = scored.formatted()
-                }
-            }
-        }
-    }
-
-    private func save() {
-        let maxMarks = Double(maxMarksText) ?? (kind == .attendance ? AttendanceMarksScale.maxMarks : assessment.maxMarks)
-        let scaled = Double(scaledToText) ?? maxMarks
-        let score = Double(scoreText)
-
-        assessment.name = name.trimmingCharacters(in: .whitespaces)
-        assessment.kind = kind
-        assessment.maxMarks = maxMarks
-        assessment.scaledToMarks = scaled
-        assessment.weightPercent = scaled
-        if kind == .attendance {
-            assessment.scoredMarks = nil
-            assessment.gradedOn = nil
-        } else {
-            assessment.scoredMarks = score
-            assessment.gradedOn = score == nil ? nil : .now
-        }
-        try? modelContext.save()
-        onDone()
-        dismiss()
-    }
-}
-
-struct AddAssessmentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.dismiss) private var dismiss
-    let subject: Subject
-    var onDone: () -> Void
-
-    @State private var name = ""
-    @State private var kind: AssessmentKind = .standard
-    @State private var maxMarksText = "50"
-    @State private var scaledToText = "50"
-    @State private var scoreText = ""
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Assessment name", text: $name)
-                    Picker("Type", selection: $kind) {
-                        Text("Standard (enter score)").tag(AssessmentKind.standard)
-                        Text("Attendance (auto from %)").tag(AssessmentKind.attendance)
-                    }
-                    .onChange(of: kind) { _, newValue in
-                        if newValue == .attendance {
-                            name = name.isEmpty ? "Attendance" : name
-                            maxMarksText = "\(Int(AttendanceMarksScale.maxMarks))"
-                            scaledToText = "\(Int(AttendanceMarksScale.maxMarks))"
-                        }
-                    }
-                }
-
-                Section {
-                    LabeledContent("Maximum marks") {
-                        TextField("Out of", text: $maxMarksText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .disabled(kind == .attendance)
-                    }
-
-                    LabeledContent("Scaled down to") {
-                        TextField("Course contribution", text: $scaledToText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-
-                    if kind == .standard {
-                        TextField("Score so far (optional)", text: $scoreText)
-                            .keyboardType(.decimalPad)
-                    } else {
-                        Text(AttendanceMarksScale.handbookHelp)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } footer: {
-                    Text("Example: MSE scored out of 50, scaled down to 25 toward the course total. Attendance is usually 5 marks.")
-                }
-            }
-            .navigationTitle("Add Assessment")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") { save() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-        }
-    }
-
-    private func save() {
-        let maxMarks = Double(maxMarksText) ?? (kind == .attendance ? AttendanceMarksScale.maxMarks : 50)
-        let scaled = Double(scaledToText) ?? maxMarks
-        let score = Double(scoreText)
-        let assessment = Assessment(
-            name: name.trimmingCharacters(in: .whitespaces),
-            maxMarks: maxMarks,
-            scaledToMarks: scaled,
-            weightPercent: scaled,
-            scoredMarks: kind == .standard ? score : nil,
-            gradedOn: (kind == .standard && score != nil) ? .now : nil,
-            kind: kind,
-            subject: subject
-        )
-        modelContext.insert(assessment)
-        try? modelContext.save()
-        onDone()
-        dismiss()
     }
 }
 
@@ -486,6 +168,8 @@ struct EditSubjectView: View {
     @State private var code = ""
     @State private var credits = 2
     @State private var minWithClaims: Double = 75
+    @State private var hasWithoutClaims = false
+    @State private var minWithoutClaims: Double = 85
     @State private var expectedHoursText = ""
 
     var body: some View {
@@ -507,10 +191,18 @@ struct EditSubjectView: View {
                         value: $minWithClaims,
                         in: 50...100
                     )
+                    Toggle("Also track stricter no-claim minimum", isOn: $hasWithoutClaims)
+                    if hasWithoutClaims {
+                        Stepper(
+                            "Minimum without claims: \(Int(minWithoutClaims))%",
+                            value: $minWithoutClaims,
+                            in: 50...100
+                        )
+                    }
                 } header: {
                     Text("Attendance floor")
                 } footer: {
-                    Text("Usually ~75% per subject (with approved claims). Semester aggregate for ESE is set on the semester (often 85%).")
+                    Text("Usually ~75% per subject with credited claims.")
                 }
             }
             .navigationTitle("Edit Subject")
@@ -524,6 +216,7 @@ struct EditSubjectView: View {
                         subject.code = code
                         subject.credits = credits
                         subject.minPercentWithClaims = minWithClaims
+                        subject.minPercentWithoutClaims = hasWithoutClaims ? minWithoutClaims : nil
                         if let hours = Int(expectedHoursText), hours >= 0 {
                             subject.expectedHours = hours
                         }
@@ -538,8 +231,17 @@ struct EditSubjectView: View {
                 code = subject.code
                 credits = subject.credits
                 minWithClaims = subject.minPercentWithClaims
+                hasWithoutClaims = subject.minPercentWithoutClaims != nil
+                minWithoutClaims = subject.minPercentWithoutClaims ?? 85
                 expectedHoursText = "\(subject.expectedHours)"
             }
         }
     }
+}
+
+#Preview {
+    NavigationStack {
+        SubjectDetailView(subject: Subject(name: "Maths", code: "MAT", credits: 4, expectedHours: 60))
+    }
+    .previewContainer()
 }

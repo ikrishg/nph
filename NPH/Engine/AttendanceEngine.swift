@@ -79,13 +79,20 @@ struct SubjectAttendanceResult: Equatable, Sendable {
 
     /// present / total
     var withoutClaims: Double?
-    /// Official standing: (present + credited-after-medical-rule) / total
+    /// Big standing: (present + credited) / total
     var attendance: Double?
-    /// Projection if pending claims land: (present + credited + pending) / total
-    var effective: Double?
+    /// (present + credited + submitted) / total
+    var withSubmitted: Double?
+    /// (present + credited + submitted + planned) / total
+    var withPlanned: Double?
+    /// Alias of `withPlanned` for older call sites.
+    var effective: Double? { withPlanned }
 
     var creditedAbsenceCount: Int
-    var pendingAbsenceCount: Int
+    var submittedAbsenceCount: Int
+    var plannedAbsenceCount: Int
+    /// credited + submitted + planned that count after medical rules
+    var pendingAbsenceCount: Int { submittedAbsenceCount + plannedAbsenceCount }
 
     var skipBudget: SkipBudget?
     /// When below the binding minimum: consecutive future presents needed (ceiling).
@@ -101,7 +108,12 @@ struct AggregateAttendanceResult: Equatable, Sendable {
     var unmarkedInPastCount: Int
     var withoutClaims: Double?
     var attendance: Double?
-    var effective: Double?
+    var withSubmitted: Double?
+    var withPlanned: Double?
+    var effective: Double? { withPlanned }
+    var creditedAbsenceCount: Int
+    var submittedAbsenceCount: Int
+    var plannedAbsenceCount: Int
     var subjectResults: [SubjectAttendanceResult]
     var binding: BindingConstraint?
     var classesOfSlack: Int?
@@ -138,9 +150,11 @@ enum AttendanceEngine {
                 unmarkedInPastCount: unmarkedInPastCount,
                 withoutClaims: nil,
                 attendance: nil,
-                effective: nil,
+                withSubmitted: nil,
+                withPlanned: nil,
                 creditedAbsenceCount: 0,
-                pendingAbsenceCount: 0,
+                submittedAbsenceCount: 0,
+                plannedAbsenceCount: 0,
                 skipBudget: nil,
                 classesNeededToReachMinimum: nil,
                 isOnTheEdge: false
@@ -149,26 +163,23 @@ enum AttendanceEngine {
 
         let absences = marked.filter { $0.status == .absent }
 
-        // Credited / pending by type, excluding rejected.
-        let creditedNonMedical = absences.filter {
-            guard let claim = $0.claim, claim.status == .credited else { return false }
-            return claim.type != .medical
-        }.count
+        func countAbsences(
+            status: ClaimStatus,
+            medical: Bool
+        ) -> Int {
+            absences.filter { absence in
+                guard let claim = absence.claim, claim.status == status else { return false }
+                let isMedical = claim.type == .medical
+                return medical ? isMedical : !isMedical
+            }.count
+        }
 
-        let creditedMedical = absences.filter {
-            guard let claim = $0.claim else { return false }
-            return claim.status == .credited && claim.type == .medical
-        }.count
-
-        let pendingNonMedical = absences.filter {
-            guard let claim = $0.claim else { return false }
-            return (claim.status == .planned || claim.status == .submitted) && claim.type != .medical
-        }.count
-
-        let pendingMedical = absences.filter {
-            guard let claim = $0.claim else { return false }
-            return (claim.status == .planned || claim.status == .submitted) && claim.type == .medical
-        }.count
+        let creditedNonMedical = countAbsences(status: .credited, medical: false)
+        let creditedMedical = countAbsences(status: .credited, medical: true)
+        let submittedNonMedical = countAbsences(status: .submitted, medical: false)
+        let submittedMedical = countAbsences(status: .submitted, medical: true)
+        let plannedNonMedical = countAbsences(status: .planned, medical: false)
+        let plannedMedical = countAbsences(status: .planned, medical: true)
 
         let withoutClaims = Double(presentCount) / Double(total)
 
@@ -181,7 +192,6 @@ enum AttendanceEngine {
         case .perSubject:
             bandReference = basePercent
         case .aggregate:
-            // Fall back to subject base when aggregate is unknown.
             bandReference = (aggregateAttendance.map { $0 * 100.0 }) ?? basePercent
         }
 
@@ -190,15 +200,17 @@ enum AttendanceEngine {
             && bandReference < AttendanceConstants.medicalBandUpper
 
         let creditedMedicalApplied = medicalApplies ? creditedMedical : 0
-        let pendingMedicalApplied = medicalApplies ? pendingMedical : 0
+        let submittedMedicalApplied = medicalApplies ? submittedMedical : 0
+        let plannedMedicalApplied = medicalApplies ? plannedMedical : 0
 
         let creditedTotal = creditedNonMedical + creditedMedicalApplied
-        let pendingTotal = pendingNonMedical + pendingMedicalApplied
+        let submittedTotal = submittedNonMedical + submittedMedicalApplied
+        let plannedTotal = plannedNonMedical + plannedMedicalApplied
 
         let attendance = Double(presentCount + creditedTotal) / Double(total)
-        let effective = Double(presentCount + creditedTotal + pendingTotal) / Double(total)
+        let withSubmitted = Double(presentCount + creditedTotal + submittedTotal) / Double(total)
+        let withPlanned = Double(presentCount + creditedTotal + submittedTotal + plannedTotal) / Double(total)
 
-        // Absences that still count against each rule.
         let absencesAgainstWithoutClaims = absentCount
         let absencesAgainstWithClaims = absentCount - creditedTotal
 
@@ -218,8 +230,6 @@ enum AttendanceEngine {
             binding: .withClaims
         )
 
-        // Aggregate constraint uses the same absences-against-with-claims at subject level
-        // for remaining-classes math on this subject's expectedHours; binding is named aggregate.
         let budgetAggregate = skipBudgetRemaining(
             expectedHours: subject.expectedHours,
             minPercent: aggregateMinPercent,
@@ -244,7 +254,6 @@ enum AttendanceEngine {
             classesNeeded = nil
         }
 
-        // Missing the next class → one more absence, no new credit.
         let afterMiss = Double(presentCount + creditedTotal) / Double(total + 1) * 100.0
         let isOnTheEdge = officialPercent >= bindingThreshold && afterMiss < bindingThreshold
 
@@ -256,9 +265,11 @@ enum AttendanceEngine {
             unmarkedInPastCount: unmarkedInPastCount,
             withoutClaims: withoutClaims,
             attendance: attendance,
-            effective: effective,
+            withSubmitted: withSubmitted,
+            withPlanned: withPlanned,
             creditedAbsenceCount: creditedTotal,
-            pendingAbsenceCount: pendingTotal,
+            submittedAbsenceCount: submittedTotal,
+            plannedAbsenceCount: plannedTotal,
             skipBudget: bindingBudget,
             classesNeededToReachMinimum: classesNeeded,
             isOnTheEdge: isOnTheEdge
@@ -267,9 +278,6 @@ enum AttendanceEngine {
 
     // MARK: Aggregate
 
-    /// Computes per-subject results and semester aggregate percentages.
-    /// Medical band uses a two-pass when scope is `.aggregate`: first pass without medical,
-    /// then recompute subjects with the aggregate base.
     static func computeAggregate(
         subjects: [AttendanceSubjectInput],
         aggregateMinPercent: Double,
@@ -290,12 +298,11 @@ enum AttendanceEngine {
             return buildAggregate(from: results, subjects: subjects, aggregateMinPercent: aggregateMinPercent)
 
         case .aggregate:
-            // Pass 1: force medical off by using a sentinel aggregate outside the band.
             let pass1 = subjects.map {
                 computeSubject(
                     $0,
                     aggregateMinPercent: aggregateMinPercent,
-                    aggregateAttendance: 0, // below band → medical off
+                    aggregateAttendance: 0,
                     now: now,
                     medicalScope: .aggregate
                 )
@@ -339,7 +346,11 @@ enum AttendanceEngine {
                 unmarkedInPastCount: unmarked,
                 withoutClaims: nil,
                 attendance: nil,
-                effective: nil,
+                withSubmitted: nil,
+                withPlanned: nil,
+                creditedAbsenceCount: 0,
+                submittedAbsenceCount: 0,
+                plannedAbsenceCount: 0,
                 subjectResults: results,
                 binding: nil,
                 classesOfSlack: nil,
@@ -347,15 +358,14 @@ enum AttendanceEngine {
             )
         }
 
-        // Aggregate official = sum(present + credited) / sum(total)
         let credited = results.reduce(0) { $0 + $1.creditedAbsenceCount }
-        let pending = results.reduce(0) { $0 + $1.pendingAbsenceCount }
+        let submitted = results.reduce(0) { $0 + $1.submittedAbsenceCount }
+        let planned = results.reduce(0) { $0 + $1.plannedAbsenceCount }
         let without = Double(present) / Double(total)
         let attendance = Double(present + credited) / Double(total)
-        let effective = Double(present + credited + pending) / Double(total)
+        let withSubmitted = Double(present + credited + submitted) / Double(total)
+        let withPlanned = Double(present + credited + submitted + planned) / Double(total)
 
-        // Binding slack: tightest subject skip-budget remaining under aggregate rule,
-        // or semester-level budget using total expected hours.
         let totalExpected = subjects.reduce(0) { $0 + $1.expectedHours }
         let absencesAgainst = total - present - credited
         let semesterBudget = skipBudgetRemaining(
@@ -380,7 +390,11 @@ enum AttendanceEngine {
             unmarkedInPastCount: unmarked,
             withoutClaims: without,
             attendance: attendance,
-            effective: effective,
+            withSubmitted: withSubmitted,
+            withPlanned: withPlanned,
+            creditedAbsenceCount: credited,
+            submittedAbsenceCount: submitted,
+            plannedAbsenceCount: planned,
             subjectResults: results,
             binding: binding.binding,
             classesOfSlack: binding.remaining,
@@ -406,7 +420,6 @@ enum AttendanceEngine {
     }
 
     /// Consecutive future presents needed so (P+n)/(T+n) >= minPercent/100.
-    /// Uses ceiling; never rounds in the user's favour.
     static func classesNeededToReach(
         presentPlusCredited: Int,
         total: Int,
@@ -414,7 +427,6 @@ enum AttendanceEngine {
     ) -> Int {
         let m = minPercent / 100.0
         guard m < 1.0 else {
-            // 100% minimum: need every future class forever if not already perfect.
             if presentPlusCredited >= total, total > 0, Double(presentPlusCredited) / Double(total) >= 1.0 {
                 return 0
             }
@@ -425,11 +437,10 @@ enum AttendanceEngine {
         let current = p / t * 100.0
         if current >= minPercent { return 0 }
 
-        // n >= (m*T - P) / (1 - m)
         let numerator = m * t - p
         let denominator = 1.0 - m
         let raw = numerator / denominator
-        return Int(ceil(raw - 1e-12)) // tiny epsilon avoids floating edge favouring user
+        return Int(ceil(raw - 1e-12))
     }
 
     /// Truncate toward zero for display — never round in the user's favour.

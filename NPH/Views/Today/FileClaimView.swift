@@ -46,7 +46,7 @@ struct FileClaimView: View {
                     TextField("Note (optional)", text: $note, axis: .vertical)
                         .lineLimit(3...6)
                 } footer: {
-                    Text("Filing a claim marks this class Absent. Only Credited claims count toward attendance with claims.")
+                    Text("Filing a claim marks this class Absent. Credited claims raise standing. Submitted claims show on the Submitted Claims line.")
                 }
 
                 if isEditingExisting {

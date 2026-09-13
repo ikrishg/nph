@@ -12,8 +12,14 @@ struct UnmarkedBacklogView: View {
     var onChanged: () -> Void = {}
 
     @State private var claimTarget: ClassInstance?
+    @State private var isSelecting = false
+    @State private var selectedIDs: Set<PersistentIdentifier> = []
+    @State private var showBulkClaim = false
+    @State private var confirmBulkDelete = false
+    @State private var refreshTick = 0
 
     private var unmarked: [ClassInstance] {
+        let _ = refreshTick
         let now = Date.now
         return semester.subjectList
             .flatMap(\.classList)
@@ -21,49 +27,112 @@ struct UnmarkedBacklogView: View {
             .sorted { $0.start < $1.start }
     }
 
+    private var selectedInstances: [ClassInstance] {
+        unmarked.filter { selectedIDs.contains($0.persistentModelID) }
+    }
+
     var body: some View {
         List {
             ForEach(unmarked) { instance in
                 HStack {
+                    if isSelecting {
+                        Image(systemName: selectedIDs.contains(instance.persistentModelID) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selectedIDs.contains(instance.persistentModelID) ? Color.accentColor : .secondary)
+                    }
                     VStack(alignment: .leading) {
                         Text(instance.subject?.name ?? "Class")
-                        Text(instance.start, format: .dateTime.weekday().month().day().hour().minute())
+                        Text(instance.start, format: .dateTime.weekday().month().day().hour(.defaultDigits(amPM: .omitted)).minute())
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .environment(\.locale, Locale(identifier: "en_GB"))
                     }
                     Spacer()
-                    Button("Present") {
-                        AttendanceMarking.mark(instance, status: .present, in: modelContext)
-                        onChanged()
+                    if !isSelecting {
+                        Button("Present") {
+                            AttendanceMarking.mark(instance, status: .present, in: modelContext)
+                            bump()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.green)
+                        Button("Absent") {
+                            AttendanceMarking.mark(instance, status: .absent, in: modelContext)
+                            bump()
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.red)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.green)
-                    Button("Absent") {
-                        AttendanceMarking.mark(instance, status: .absent, in: modelContext)
-                        onChanged()
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.red)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if isSelecting { toggle(instance) }
                 }
                 .attendanceSwipe(
                     instance: instance,
-                    onClaim: {
-                        claimTarget = instance
-                    },
-                    onDelete: {
+                    onClaim: isSelecting ? nil : { claimTarget = instance },
+                    onDelete: isSelecting ? nil : {
                         modelContext.delete(instance)
                         try? modelContext.save()
                         rescheduleNotifications()
-                        onChanged()
+                        bump()
                     },
-                    onChanged: onChanged
+                    onChanged: { bump() }
                 )
             }
         }
         .navigationTitle("Unmarked classes")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button(isSelecting ? "Done selecting" : "Select") {
+                        if isSelecting {
+                            exitSelection()
+                        } else {
+                            isSelecting = true
+                        }
+                    }
+                    Button("Select all") {
+                        isSelecting = true
+                        selectedIDs = Set(unmarked.map(\.persistentModelID))
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+            if isSelecting {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button("File claims") { showBulkClaim = true }
+                        .disabled(selectedIDs.isEmpty)
+                    Spacer()
+                    Button("Delete", role: .destructive) { confirmBulkDelete = true }
+                        .disabled(selectedIDs.isEmpty)
+                }
+            }
+        }
         .sheet(item: $claimTarget) { instance in
             FileClaimView(instance: instance)
-                .onDisappear { onChanged() }
+                .onDisappear { bump() }
+        }
+        .sheet(isPresented: $showBulkClaim) {
+            BulkFileClaimView(instances: selectedInstances) {
+                exitSelection()
+                bump()
+            }
+        }
+        .confirmationDialog(
+            "Delete \(selectedIDs.count) class\(selectedIDs.count == 1 ? "" : "es")?",
+            isPresented: $confirmBulkDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                for instance in selectedInstances {
+                    modelContext.delete(instance)
+                }
+                try? modelContext.save()
+                rescheduleNotifications()
+                exitSelection()
+                bump()
+            }
+            Button("Cancel", role: .cancel) {}
         }
         .overlay {
             if unmarked.isEmpty {
@@ -74,6 +143,25 @@ struct UnmarkedBacklogView: View {
                 )
             }
         }
+    }
+
+    private func toggle(_ instance: ClassInstance) {
+        let id = instance.persistentModelID
+        if selectedIDs.contains(id) {
+            selectedIDs.remove(id)
+        } else {
+            selectedIDs.insert(id)
+        }
+    }
+
+    private func exitSelection() {
+        isSelecting = false
+        selectedIDs = []
+    }
+
+    private func bump() {
+        refreshTick += 1
+        onChanged()
     }
 
     private func rescheduleNotifications() {
