@@ -209,3 +209,28 @@ extension Subject {
         return name
     }
 }
+
+/// Actions for multi-select. Uses safeAreaInset — not `.bottomBar` — so it sits above the tab bar.
+struct BulkSelectionBar: View {
+    var selectedCount: Int
+    var onFileClaims: () -> Void
+    var onDelete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Button("File claims", action: onFileClaims)
+                .disabled(selectedCount == 0)
+            Spacer(minLength: 0)
+            Button("Delete", role: .destructive, action: onDelete)
+                .disabled(selectedCount == 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .overlay(alignment: .top) {
+            Divider()
+        }
+        .accessibilityElement(children: .contain)
+    }
+}

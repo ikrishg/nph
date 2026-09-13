@@ -82,30 +82,30 @@ struct UnmarkedBacklogView: View {
         .navigationTitle("Unmarked classes")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button(isSelecting ? "Done selecting" : "Select") {
-                        if isSelecting {
-                            exitSelection()
-                        } else {
+                if isSelecting {
+                    Button("Done") { exitSelection() }
+                } else {
+                    Menu {
+                        Button("Select") {
                             isSelecting = true
                         }
+                        Button("Select all") {
+                            isSelecting = true
+                            selectedIDs = Set(unmarked.map(\.persistentModelID))
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
                     }
-                    Button("Select all") {
-                        isSelecting = true
-                        selectedIDs = Set(unmarked.map(\.persistentModelID))
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
                 }
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if isSelecting {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button("File claims") { showBulkClaim = true }
-                        .disabled(selectedIDs.isEmpty)
-                    Spacer()
-                    Button("Delete", role: .destructive) { confirmBulkDelete = true }
-                        .disabled(selectedIDs.isEmpty)
-                }
+                BulkSelectionBar(
+                    selectedCount: selectedIDs.count,
+                    onFileClaims: { showBulkClaim = true },
+                    onDelete: { confirmBulkDelete = true }
+                )
             }
         }
         .sheet(item: $claimTarget) { instance in
