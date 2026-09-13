@@ -2,30 +2,37 @@
 //  NPHApp.swift
 //  NPH
 //
-//  Created by Krish Gupta on 12/09/26.
-//
 
 import SwiftUI
 import SwiftData
 
 @main
 struct NPHApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Item.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+    private let sharedModelContainer: ModelContainer
 
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+    init() {
+        let wantsScreenshots = ProcessInfo.processInfo.arguments.contains("-screenshots")
+        if wantsScreenshots {
+            sharedModelContainer = PreviewContainer.make()
+        } else {
+            sharedModelContainer = ModelContainerFactory.shared
         }
-    }()
+        NotificationScheduler.shared.configure()
+        if !wantsScreenshots {
+            NotificationScheduler.shared.requestAuthorization()
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onAppear {
+                    DuplicateCleanup.dedupeClassInstances(in: sharedModelContainer.mainContext)
+                    let descriptor = FetchDescriptor<ClassInstance>()
+                    if let all = try? sharedModelContainer.mainContext.fetch(descriptor) {
+                        NotificationScheduler.shared.reschedule(classes: all)
+                    }
+                }
         }
         .modelContainer(sharedModelContainer)
     }

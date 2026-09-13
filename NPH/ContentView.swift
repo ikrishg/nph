@@ -2,54 +2,43 @@
 //  ContentView.swift
 //  NPH
 //
-//  Created by Krish Gupta on 12/09/26.
-//
 
 import SwiftUI
 import SwiftData
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
+    private var todayDay: Int {
+        Calendar.current.component(.day, from: .now)
+    }
+
+    @State private var selectedTab: AppTab = Self.launchTab
+
+    private enum AppTab: Hashable {
+        case today, subjects, claims
+    }
+
+    private static var launchTab: AppTab {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-screenshotTab"), args.indices.contains(idx + 1) {
+            switch args[idx + 1] {
+            case "subjects": return .subjects
+            case "claims": return .claims
+            default: return .today
+            }
+        }
+        return .today
+    }
 
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
-                    }
-                }
-                .onDelete(perform: deleteItems)
+        TabView(selection: $selectedTab) {
+            Tab("Today", systemImage: "\(todayDay).calendar", value: .today) {
+                TodayView()
             }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
-                }
+            Tab("Subjects", systemImage: "books.vertical", value: .subjects) {
+                SubjectsView()
             }
-        } detail: {
-            Text("Select an item")
-        }
-    }
-
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
-        }
-    }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
+            Tab("Claims", systemImage: "paperclip", value: .claims) {
+                ClaimsView()
             }
         }
     }
@@ -57,5 +46,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
+        .previewContainer()
 }
