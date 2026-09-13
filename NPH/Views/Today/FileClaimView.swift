@@ -43,10 +43,10 @@ struct FileClaimView: View {
                         Text("Credited").tag(ClaimStatus.credited)
                         Text("Rejected").tag(ClaimStatus.rejected)
                     }
-                    TextField("Note (optional)", text: $note, axis: .vertical)
+                    TextField("Event name", text: $note, axis: .vertical)
                         .lineLimit(3...6)
                 } footer: {
-                    Text("Filing a claim marks this class Absent. Credited claims raise standing. Submitted claims show on the Submitted Claims line.")
+                    Text("Filing a claim marks this class Absent. Credited claims raise standing. Submitted claims show on the Submitted Claims line. Continuous claims that share an event name and status are grouped in Claims.")
                 }
 
                 if isEditingExisting {

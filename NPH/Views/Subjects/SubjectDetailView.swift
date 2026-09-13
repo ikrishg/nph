@@ -202,6 +202,9 @@ struct EditSubjectView: View {
     @State private var hasWithoutClaims = false
     @State private var minWithoutClaims: Double = 85
     @State private var expectedHoursText = ""
+    @State private var hasCourseDates = false
+    @State private var courseStart = Date()
+    @State private var courseEnd = Date()
 
     var body: some View {
         NavigationStack {
@@ -233,6 +236,17 @@ struct EditSubjectView: View {
                 } footer: {
                     Text("Usually ~75% per subject with claims. Without-claims floors show that standing first.")
                 }
+                Section {
+                    Toggle("Course has its own dates", isOn: $hasCourseDates)
+                    if hasCourseDates {
+                        DatePicker("Starts", selection: $courseStart, displayedComponents: .date)
+                        DatePicker("Ends", selection: $courseEnd, displayedComponents: .date)
+                    }
+                } header: {
+                    Text("Course dates")
+                } footer: {
+                    Text("When set, timetable fill only creates classes inside this window.")
+                }
             }
             .navigationTitle("Edit Subject")
             .toolbar {
@@ -242,6 +256,7 @@ struct EditSubjectView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let calendar = Calendar.current
                         subject.code = trimmed
                         subject.name = trimmed
                         subject.credits = 0
@@ -250,11 +265,21 @@ struct EditSubjectView: View {
                         if let hours = Int(expectedHoursText), hours >= 0 {
                             subject.expectedHours = hours
                         }
+                        if hasCourseDates {
+                            subject.firstClassDate = calendar.startOfDay(for: courseStart)
+                            subject.lastClassDate = calendar.startOfDay(for: courseEnd)
+                        } else {
+                            subject.firstClassDate = nil
+                            subject.lastClassDate = nil
+                        }
                         try? modelContext.save()
                         onDone()
                         dismiss()
                     }
-                    .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(
+                        code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            || (hasCourseDates && courseEnd < courseStart)
+                    )
                 }
             }
             .onAppear {
@@ -263,6 +288,13 @@ struct EditSubjectView: View {
                 hasWithoutClaims = subject.minPercentWithoutClaims != nil
                 minWithoutClaims = subject.minPercentWithoutClaims ?? 85
                 expectedHoursText = "\(subject.expectedHours)"
+                hasCourseDates = subject.firstClassDate != nil || subject.lastClassDate != nil
+                courseStart = subject.firstClassDate
+                    ?? subject.semester?.startDate
+                    ?? .now
+                courseEnd = subject.lastClassDate
+                    ?? subject.semester?.classGenerationEndDate
+                    ?? .now
             }
         }
     }

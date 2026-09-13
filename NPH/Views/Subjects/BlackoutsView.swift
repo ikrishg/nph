@@ -28,13 +28,11 @@ struct BlackoutsView: View {
                 } else {
                     ForEach(sortedBlackouts) { blackout in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(rangeLabel(blackout))
+                            Text(blackout.note.isEmpty ? "Blackout" : blackout.note)
                                 .font(.headline)
-                            if !blackout.note.isEmpty {
-                                Text(blackout.note)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text(rangeLabel(blackout))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
@@ -70,7 +68,7 @@ struct BlackoutsView: View {
                 Form {
                     DatePicker("Starts", selection: $rangeStart, displayedComponents: .date)
                     DatePicker("Ends", selection: $rangeEnd, displayedComponents: .date)
-                    TextField("Note (optional)", text: $note)
+                    TextField("Note", text: $note)
                 }
                 .navigationTitle("Add Blackout")
                 .toolbar {
@@ -79,7 +77,10 @@ struct BlackoutsView: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Add") { addBlackout() }
-                            .disabled(rangeEnd < rangeStart)
+                            .disabled(
+                                rangeEnd < rangeStart
+                                    || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            )
                     }
                 }
             }
@@ -107,10 +108,12 @@ struct BlackoutsView: View {
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: rangeStart)
         let end = calendar.startOfDay(for: rangeEnd)
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
         let blackout = Blackout(
             startDate: start,
             endDate: end,
-            note: note.trimmingCharacters(in: .whitespaces),
+            note: trimmed,
             semester: semester
         )
         modelContext.insert(blackout)

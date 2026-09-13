@@ -43,6 +43,14 @@ enum ClaimType: String, Codable, CaseIterable, Sendable {
     case extracurricular
     case medical
     case cpcg
+
+    var displayName: String {
+        switch self {
+        case .extracurricular: return "Extracurricular"
+        case .medical: return "Medical"
+        case .cpcg: return "CPCG"
+        }
+    }
 }
 
 enum ClaimStatus: String, Codable, CaseIterable, Sendable {
@@ -50,6 +58,10 @@ enum ClaimStatus: String, Codable, CaseIterable, Sendable {
     case submitted
     case credited
     case rejected
+
+    var displayName: String {
+        rawValue.capitalized
+    }
 }
 
 /// Where the medical 75–85 band is evaluated.
