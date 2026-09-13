@@ -69,8 +69,7 @@ struct OnboardingWizardView: View {
                         draftSubjects.append(
                             DraftSubject(
                                 id: subject.persistentModelID,
-                                name: subject.name,
-                                code: subject.code
+                                code: subject.displayCode
                             )
                         )
                     }
@@ -143,13 +142,8 @@ struct OnboardingWizardView: View {
         List {
             Section {
                 ForEach(draftSubjects) { draft in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(draft.name)
-                            .font(.headline)
-                        Text(draft.code)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(draft.code)
+                        .font(.headline)
                 }
                 .onDelete(perform: deleteSubjects)
             } footer: {
@@ -166,7 +160,7 @@ struct OnboardingWizardView: View {
         Form {
             if let semester {
                 TimetableDayEditor(
-                    subjects: semester.subjectList.sorted { $0.name < $1.name },
+                    subjects: semester.subjectList.sorted { $0.displayCode < $1.displayCode },
                     blocks: $blocks
                 )
             }
@@ -231,7 +225,6 @@ struct OnboardingWizardView: View {
 
 private struct DraftSubject: Identifiable {
     var id: PersistentIdentifier
-    var name: String
     var code: String
 }
 
@@ -241,9 +234,7 @@ private struct WizardAddSubjectSheet: View {
     let semester: Semester
     var onCreated: (Subject) -> Void
 
-    @State private var name = ""
     @State private var code = ""
-    @State private var credits = 2
     @State private var expectedHoursText = "60"
     @State private var minWithClaims: Double = 75
 
@@ -255,9 +246,7 @@ private struct WizardAddSubjectSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Subject name", text: $name)
                     TextField("Course code", text: $code)
-                    Stepper("Credits: \(credits)", value: $credits, in: 0...10)
                     LabeledContent("Expected hours") {
                         TextField("Hours", text: $expectedHoursText)
                             .keyboardType(.numberPad)
@@ -279,18 +268,18 @@ private struct WizardAddSubjectSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { save() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
-                                  || code.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
     }
 
     private func save() {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         let subject = Subject(
-            name: name.trimmingCharacters(in: .whitespaces),
-            code: code.trimmingCharacters(in: .whitespaces),
-            credits: credits,
+            name: trimmed,
+            code: trimmed,
+            credits: 0,
             gradingType: .notGraded,
             countsTowardCGPA: false,
             minPercentWithClaims: minWithClaims,

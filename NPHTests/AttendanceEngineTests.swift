@@ -259,12 +259,69 @@ struct AttendanceEngineTests {
 
     @Test func classesNeededUsesCeiling() {
         // 7/10 = 70%, need 75%. n >= (0.75*10 - 7)/(1-0.75) = (7.5-7)/0.25 = 2
+        // Denominator grows: (7+2)/(10+2) = 9/12 = 75%.
         let n = AttendanceEngine.classesNeededToReach(
             presentPlusCredited: 7,
             total: 10,
             minPercent: 75
         )
         #expect(n == 2)
+    }
+
+    @Test func classesNeededUsesPlannedWhenNoWithoutClaimsFloor() {
+        // 70 present + 20 planned = 90/100 planned standing, but withClaims min 95 → need presents.
+        // Without without-claims floor, standing = planned.
+        var rows: [AttendanceClassInput] = []
+        for _ in 0..<70 {
+            rows.append(.init(start: date(rows.count), status: .present))
+        }
+        for _ in 0..<10 {
+            rows.append(.init(start: date(rows.count), status: .absent))
+        }
+        for _ in 0..<20 {
+            rows.append(.init(
+                start: date(rows.count),
+                status: .absent,
+                claim: ClaimInput(type: .extracurricular, status: .planned)
+            ))
+        }
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 95,
+            classes: rows
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 50,
+            aggregateAttendance: nil
+        )
+        #expect(abs((result.withPlanned ?? 0) - 0.90) < 1e-9)
+        // (90+n)/(100+n) >= 0.95 → n >= (95-90)/(1-0.95) = 100
+        #expect(result.classesNeededToReachMinimum == 100)
+        #expect(!result.tracksWithoutClaimsMinimum)
+    }
+
+    @Test func classesNeededUsesWithoutClaimsWhenFloorExists() {
+        // Credited claims inflate planned, but without-claims floor drives needed.
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            minPercentWithoutClaims: 85,
+            classes: classes(
+                present: 80,
+                absentWithoutClaim: 5,
+                credited: [(.extracurricular, 15)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 50,
+            aggregateAttendance: nil
+        )
+        #expect(result.tracksWithoutClaimsMinimum)
+        #expect(abs((result.withoutClaims ?? 0) - 0.80) < 1e-9)
+        // (80+n)/(100+n) >= 0.85 → n >= (85-80)/0.15 ≈ 33.33 → 34
+        #expect(result.classesNeededToReachMinimum == 34)
     }
 
     @Test func isOnTheEdgeWhenOneMissDropsBelow() {

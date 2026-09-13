@@ -18,6 +18,10 @@ struct SubjectDetailView: View {
     @State private var showEditSemester = false
     @State private var newClassStart = Date()
 
+    private var tracksWithout: Bool {
+        subject.minPercentWithoutClaims != nil
+    }
+
     var body: some View {
         List {
             Section {
@@ -26,12 +30,24 @@ struct SubjectDetailView: View {
                     withSubmitted: attendance?.withSubmitted,
                     withPlanned: attendance?.withPlanned,
                     withoutClaims: attendance?.withoutClaims,
-                    bigIsPlanned: true
+                    bigMode: tracksWithout ? .withoutClaims : .planned,
+                    hideClaimLines: tracksWithout,
+                    hideCreditedLine: true,
+                    presentWithPlannedHours: attendance?.presentWithPlannedCount,
+                    hoursConducted: attendance?.total
                 )
                 .padding(.vertical, 4)
                 if let attendance, attendance.hasData {
                     SubjectMissMessage(attendance: attendance)
                 }
+            }
+
+            Section {
+                Text(subject.displayCode)
+                    .font(.title3.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                    .listRowBackground(Color.clear)
             }
 
             Section {
@@ -42,7 +58,7 @@ struct SubjectDetailView: View {
                 }
             }
         }
-        .navigationTitle(subject.name)
+        .navigationTitle(subject.displayCode)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -164,9 +180,7 @@ struct EditSubjectView: View {
     let subject: Subject
     var onDone: () -> Void
 
-    @State private var name = ""
     @State private var code = ""
-    @State private var credits = 2
     @State private var minWithClaims: Double = 75
     @State private var hasWithoutClaims = false
     @State private var minWithoutClaims: Double = 85
@@ -176,9 +190,7 @@ struct EditSubjectView: View {
         NavigationStack {
             Form {
                 Section("Subject") {
-                    TextField("Subject name", text: $name)
                     TextField("Course code", text: $code)
-                    Stepper("Credits: \(credits)", value: $credits, in: 0...10)
                     LabeledContent("Expected hours") {
                         TextField("Hours", text: $expectedHoursText)
                             .keyboardType(.numberPad)
@@ -202,7 +214,7 @@ struct EditSubjectView: View {
                 } header: {
                     Text("Attendance floor")
                 } footer: {
-                    Text("Usually ~75% per subject with credited claims.")
+                    Text("Usually ~75% per subject with claims. Without-claims floors show that standing first.")
                 }
             }
             .navigationTitle("Edit Subject")
@@ -212,9 +224,10 @@ struct EditSubjectView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        subject.name = name
-                        subject.code = code
-                        subject.credits = credits
+                        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+                        subject.code = trimmed
+                        subject.name = trimmed
+                        subject.credits = 0
                         subject.minPercentWithClaims = minWithClaims
                         subject.minPercentWithoutClaims = hasWithoutClaims ? minWithoutClaims : nil
                         if let hours = Int(expectedHoursText), hours >= 0 {
@@ -224,12 +237,11 @@ struct EditSubjectView: View {
                         onDone()
                         dismiss()
                     }
+                    .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .onAppear {
-                name = subject.name
-                code = subject.code
-                credits = subject.credits
+                code = subject.displayCode
                 minWithClaims = subject.minPercentWithClaims
                 hasWithoutClaims = subject.minPercentWithoutClaims != nil
                 minWithoutClaims = subject.minPercentWithoutClaims ?? 85
@@ -241,7 +253,7 @@ struct EditSubjectView: View {
 
 #Preview {
     NavigationStack {
-        SubjectDetailView(subject: Subject(name: "Maths", code: "MAT", credits: 4, expectedHours: 60))
+        SubjectDetailView(subject: Subject(name: "MAT", code: "MAT", credits: 0, expectedHours: 60))
     }
     .previewContainer()
 }

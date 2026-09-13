@@ -142,12 +142,24 @@ struct SubjectsView: View {
             rows = []
             return
         }
-        let subjects = semester.subjectList.sorted { $0.name < $1.name }
+        let subjects = semester.subjectList
         let aggregate = AttendanceEngine.computeAggregate(
             subjects: subjects.map { $0.asAttendanceInput() },
             aggregateMinPercent: semester.aggregateMinPercent
         )
         rows = Array(zip(subjects, aggregate.subjectResults))
+            .sorted { lhs, rhs in
+                standingSortKey(lhs.1, tracksWithout: lhs.0.minPercentWithoutClaims != nil)
+                    < standingSortKey(rhs.1, tracksWithout: rhs.0.minPercentWithoutClaims != nil)
+            }
+    }
+
+    private func standingSortKey(_ result: SubjectAttendanceResult, tracksWithout: Bool) -> Double {
+        guard result.hasData else { return .greatestFiniteMagnitude }
+        if tracksWithout {
+            return result.withoutClaims ?? .greatestFiniteMagnitude
+        }
+        return result.withPlanned ?? .greatestFiniteMagnitude
     }
 }
 
@@ -155,32 +167,53 @@ struct SubjectAttendanceCard: View {
     let subject: Subject
     let attendance: SubjectAttendanceResult
 
+    private var tracksWithout: Bool {
+        subject.minPercentWithoutClaims != nil
+    }
+
+    private var bigFraction: Double? {
+        tracksWithout ? attendance.withoutClaims : attendance.withPlanned
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(subject.name)
-                .font(.headline)
-                .foregroundStyle(.primary)
-
-            if attendance.hasData, let planned = attendance.withPlanned {
-                Text(String(format: "%.1f%%", AttendanceEngine.displayPercent(planned)))
-                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+            HStack(alignment: .firstTextBaseline) {
+                Text(subject.displayCode)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                Text("Expected Hours: \(subject.expectedHours)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .foregroundStyle(AttendanceStandingColor.forFraction(planned))
+            }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    if let credited = attendance.attendance {
-                        Text("Credited: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(credited)))")
-                    }
-                    if let submitted = attendance.withSubmitted {
-                        Text("Submitted Claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(submitted)))")
-                    }
-                    if let without = attendance.withoutClaims {
-                        Text("Without claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(without)))")
-                    }
+            if attendance.hasData, let big = bigFraction {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(String(format: "%.1f%%", AttendanceEngine.displayPercent(big)))
+                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(AttendanceStandingColor.forFraction(big))
+                    Text("(\(attendance.presentWithPlannedCount)/\(attendance.total))")
+                        .font(.title3.weight(.medium))
+                        .fontDesign(.rounded)
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
                 }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+
+                if !tracksWithout {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let submitted = attendance.withSubmitted {
+                            Text("Submitted Claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(submitted)))")
+                        }
+                        if let without = attendance.withoutClaims {
+                            Text("Without claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(without)))")
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                }
 
                 SubjectMissMessage(attendance: attendance)
             } else {

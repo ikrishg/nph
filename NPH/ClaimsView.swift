@@ -171,7 +171,7 @@ struct ClaimRow: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ClaimDisplayColor.forStatus(claim.status))
             }
-            if let subject = claim.classInstance?.subject?.name {
+            if let subject = claim.classInstance?.subject?.displayCode {
                 Text(subject)
                     .font(.subheadline)
             }

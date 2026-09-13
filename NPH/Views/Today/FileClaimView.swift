@@ -24,7 +24,7 @@ struct FileClaimView: View {
             Form {
                 Section {
                     if let subject = instance.subject {
-                        LabeledContent("Subject", value: subject.name)
+                        LabeledContent("Subject", value: subject.displayCode)
                     }
                     LabeledContent("Class") {
                         Text(instance.start, format: .dateTime.weekday().month().day().hour().minute())

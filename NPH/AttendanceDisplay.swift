@@ -8,7 +8,7 @@
 import SwiftUI
 
 enum AttendanceStandingColor {
-    /// Big credited % (and planned % on subject cards) band colors.
+    /// Big standing % band colors (attendance grading bands).
     static func forPercent(_ percent: Double) -> Color {
         if percent > 85 { return .green }
         if percent > 80 { return .orange }
@@ -75,15 +75,31 @@ enum ClassDayHours {
     }
 }
 
+enum AttendanceBigMode {
+    case credited
+    case planned
+    case withoutClaims
+}
+
 struct AttendanceBreakdownLines: View {
     var credited: Double?
     var withSubmitted: Double?
     var withPlanned: Double?
     var withoutClaims: Double?
-    var bigIsPlanned: Bool = false
+    var bigMode: AttendanceBigMode = .credited
+    /// Hide claim lines (subjects that track a without-claims floor).
+    var hideClaimLines: Bool = false
+    /// Hide the credited line (Subjects list / subject detail).
+    var hideCreditedLine: Bool = false
+    var presentWithPlannedHours: Int? = nil
+    var hoursConducted: Int? = nil
 
     private var bigFraction: Double? {
-        bigIsPlanned ? withPlanned : credited
+        switch bigMode {
+        case .credited: return credited
+        case .planned: return withPlanned
+        case .withoutClaims: return withoutClaims
+        }
     }
 
     var body: some View {
@@ -92,29 +108,45 @@ struct AttendanceBreakdownLines: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            if let big = bigFraction {
-                Text(percentText(big))
-                    .font(.largeTitle.weight(.semibold))
-                    .fontDesign(.rounded)
-                    .monospacedDigit()
-                    .foregroundStyle(AttendanceStandingColor.forFraction(big))
-            } else {
-                Text("—")
-                    .font(.largeTitle.weight(.semibold))
-                    .fontDesign(.rounded)
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let big = bigFraction {
+                    Text(percentText(big))
+                        .font(.largeTitle.weight(.semibold))
+                        .fontDesign(.rounded)
+                        .monospacedDigit()
+                        .foregroundStyle(AttendanceStandingColor.forFraction(big))
+                } else {
+                    Text("—")
+                        .font(.largeTitle.weight(.semibold))
+                        .fontDesign(.rounded)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let present = presentWithPlannedHours, let conducted = hoursConducted, conducted > 0 {
+                    Text("(\(present)/\(conducted))")
+                        .font(.title3.weight(.medium))
+                        .fontDesign(.rounded)
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                }
             }
 
-            if credited != nil || withSubmitted != nil || withPlanned != nil || withoutClaims != nil {
+            if !hideClaimLines {
                 VStack(alignment: .leading, spacing: 4) {
-                    if bigIsPlanned, let credited {
+                    if !hideCreditedLine, bigMode != .credited, let credited {
                         Text("Credited: \(percentText(credited))")
                     }
-                    line(
-                        submitted: withSubmitted,
-                        planned: withPlanned
-                    )
-                    if let withoutClaims {
+                    if bigMode == .credited {
+                        line(submitted: withSubmitted, planned: withPlanned)
+                    } else if bigMode == .planned {
+                        if let submitted = withSubmitted {
+                            Text("Submitted Claims: \(percentText(submitted))")
+                        }
+                        if let withoutClaims {
+                            Text("Without claims: \(percentText(withoutClaims))")
+                        }
+                    }
+                    if bigMode == .credited, let withoutClaims {
                         Text("Without claims: \(percentText(withoutClaims))")
                     }
                 }
@@ -166,5 +198,14 @@ struct SubjectMissMessage: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.yellow)
         }
+    }
+}
+
+extension Subject {
+    /// Prefer course code for all UI labels (falls back to name for older rows).
+    var displayCode: String {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        return name
     }
 }

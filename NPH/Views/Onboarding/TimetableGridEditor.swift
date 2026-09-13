@@ -82,7 +82,7 @@ struct TimetableDayEditor: View {
             Picker("Subject", selection: subjectBinding(for: block.id)) {
                 Text("Select subject").tag(Optional<PersistentIdentifier>.none)
                 ForEach(subjects, id: \.persistentModelID) { subject in
-                    Text(subject.code.isEmpty ? subject.name : "\(subject.code) · \(subject.name)")
+                    Text(subject.displayCode)
                         .tag(Optional(subject.persistentModelID))
                 }
             }
