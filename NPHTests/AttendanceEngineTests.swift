@@ -1,0 +1,309 @@
+//
+//  AttendanceEngineTests.swift
+//  NPHTests
+//
+
+import Foundation
+import Testing
+@testable import NPH
+
+struct AttendanceEngineTests {
+
+    private let calendar = Calendar(identifier: .gregorian)
+
+    private func date(_ dayOffset: Int, hour: Int = 10) -> Date {
+        let base = calendar.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: hour))!
+        return calendar.date(byAdding: .day, value: dayOffset, to: base)!
+    }
+
+    private func classes(
+        present: Int,
+        absentWithoutClaim: Int = 0,
+        credited: [(ClaimType, Int)] = [],
+        pending: [(ClaimType, Int)] = [],
+        rejected: Int = 0,
+        unmarkedPast: Int = 0
+    ) -> [AttendanceClassInput] {
+        var result: [AttendanceClassInput] = []
+        var day = 0
+        for _ in 0..<present {
+            result.append(.init(start: date(day), status: .present))
+            day += 1
+        }
+        for _ in 0..<absentWithoutClaim {
+            result.append(.init(start: date(day), status: .absent))
+            day += 1
+        }
+        for (type, count) in credited {
+            for _ in 0..<count {
+                result.append(.init(
+                    start: date(day),
+                    status: .absent,
+                    claim: ClaimInput(type: type, status: .credited)
+                ))
+                day += 1
+            }
+        }
+        for (type, count) in pending {
+            for _ in 0..<count {
+                result.append(.init(
+                    start: date(day),
+                    status: .absent,
+                    claim: ClaimInput(type: type, status: .submitted)
+                ))
+                day += 1
+            }
+        }
+        for _ in 0..<rejected {
+            result.append(.init(
+                start: date(day),
+                status: .absent,
+                claim: ClaimInput(type: .extracurricular, status: .rejected)
+            ))
+            day += 1
+        }
+        for _ in 0..<unmarkedPast {
+            result.append(.init(start: date(day), status: .unmarked))
+            day += 1
+        }
+        return result
+    }
+
+    // MARK: §4.4 medical band
+
+    @Test func medicalDoesNotRescueAt748() {
+        // 748/1000 style: 748 present, 252 absent of which some medical credited.
+        // Simpler: 748 present + 252 absent = 1000; base without medical.
+        // Use smaller numbers preserving ratio: 748 present, 252 absent → 74.8%
+        // 374 present, 126 absent = 500 total → 74.8%
+        let subject = AttendanceSubjectInput(
+            expectedHours: 500,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 374,
+                absentWithoutClaim: 123,
+                credited: [(.medical, 3)]
+            )
+        )
+        // base = 374/500 = 74.8%; medical must not apply → attendance stays 74.8%
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(result.hasData)
+        let base = Double(374) / 500.0 * 100.0
+        #expect(abs(base - 74.8) < 0.01)
+        #expect(result.attendance.map { $0 * 100 } ?? 0 < 75)
+        #expect(result.creditedAbsenceCount == 0)
+    }
+
+    @Test func medicalAppliesAt849() {
+        // 849 present of 1000 = 84.9%; medical should apply
+        let subject = AttendanceSubjectInput(
+            expectedHours: 1000,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 849,
+                absentWithoutClaim: 148,
+                credited: [(.medical, 3)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(result.creditedAbsenceCount == 3)
+        let expected = Double(849 + 3) / 1000.0
+        #expect(abs((result.attendance ?? 0) - expected) < 1e-9)
+    }
+
+    @Test func medicalWithMixedClaimsAt76() {
+        // 76% base with three medicals and one CPCG credited
+        // 76 present + 24 absent = 100; among absences: 1 CPCG + 3 medical + 20 plain
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 76,
+                absentWithoutClaim: 20,
+                credited: [(.cpcg, 1), (.medical, 3)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        // base = (76+1)/100 = 77% → in band → medical applies
+        #expect(result.creditedAbsenceCount == 4)
+        #expect(abs((result.attendance ?? 0) - 0.80) < 1e-9) // 76+4
+    }
+
+    @Test func medicalBoundaryExactly75DoesNotApply() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 75,
+                absentWithoutClaim: 22,
+                credited: [(.medical, 3)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(result.creditedAbsenceCount == 0)
+        #expect(abs((result.attendance ?? 0) - 0.75) < 1e-9)
+    }
+
+    @Test func medicalBoundaryExactly85DoesNotApply() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 85,
+                absentWithoutClaim: 12,
+                credited: [(.medical, 3)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(result.creditedAbsenceCount == 0)
+        #expect(abs((result.attendance ?? 0) - 0.85) < 1e-9)
+    }
+
+    @Test func allUnmarkedReturnsNoData() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 60,
+            minPercentWithClaims: 75,
+            classes: classes(present: 0, unmarkedPast: 10)
+        )
+        let now = date(100)
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil,
+            now: now
+        )
+        #expect(!result.hasData)
+        #expect(result.attendance == nil)
+        #expect(result.withoutClaims == nil)
+        #expect(result.effective == nil)
+        #expect(result.unmarkedInPastCount == 10)
+    }
+
+    @Test func rejectedClaimCountsForNothing() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 80,
+                absentWithoutClaim: 10,
+                rejected: 10
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(result.creditedAbsenceCount == 0)
+        #expect(abs((result.attendance ?? 0) - 0.80) < 1e-9)
+        #expect(abs((result.withoutClaims ?? 0) - 0.80) < 1e-9)
+    }
+
+    @Test func withoutClaimsBindsTighterThanWithClaims() {
+        // Many credited absences: with-claims looks fine, without-claims is tight.
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            minPercentWithoutClaims: 85,
+            classes: classes(
+                present: 80,
+                absentWithoutClaim: 5,
+                credited: [(.extracurricular, 15)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 70,
+            aggregateAttendance: nil
+        )
+        #expect(result.skipBudget?.binding == .withoutClaims)
+        // withoutClaims absences = 20; allowed at 85% of 100 = floor(15) = 15; remaining = -5
+        #expect(result.skipBudget?.remaining == 15 - 20)
+    }
+
+    @Test func subjectFineButAggregateBinds() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(present: 90, absentWithoutClaim: 10)
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 95,
+            aggregateAttendance: nil
+        )
+        #expect(result.skipBudget?.binding == .aggregate)
+        // allowed at 95% = floor(5) = 5; absences counted = 10; remaining = -5
+        #expect(result.skipBudget?.remaining == -5)
+    }
+
+    @Test func classesNeededUsesCeiling() {
+        // 7/10 = 70%, need 75%. n >= (0.75*10 - 7)/(1-0.75) = (7.5-7)/0.25 = 2
+        let n = AttendanceEngine.classesNeededToReach(
+            presentPlusCredited: 7,
+            total: 10,
+            minPercent: 75
+        )
+        #expect(n == 2)
+    }
+
+    @Test func isOnTheEdgeWhenOneMissDropsBelow() {
+        // 9/10 = 90% with min 85. Miss next → 9/11 ≈ 81.8% < 85
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 85,
+            classes: classes(present: 9, absentWithoutClaim: 1)
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 50,
+            aggregateAttendance: nil
+        )
+        #expect(result.isOnTheEdge)
+    }
+
+    @Test func effectiveIncludesPending() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 80,
+                absentWithoutClaim: 10,
+                pending: [(.extracurricular, 10)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(abs((result.attendance ?? 0) - 0.80) < 1e-9)
+        #expect(abs((result.effective ?? 0) - 0.90) < 1e-9)
+    }
+
+    @Test func displayPercentNeverRoundsUp() {
+        // 84.69% should display as 84.6 not 84.7
+        let displayed = AttendanceEngine.displayPercent(0.8469, decimals: 1)
+        #expect(displayed == 84.6)
+    }
+}
