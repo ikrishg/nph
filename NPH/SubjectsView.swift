@@ -7,16 +7,14 @@ import SwiftUI
 import SwiftData
 
 struct SubjectsView: View {
-    @Environment(\.modelContext) private var modelContext
     @Query(sort: \Semester.number) private var semesters: [Semester]
     @Query private var allClasses: [ClassInstance]
-    @Query private var allAssessments: [Assessment]
 
     @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
     @State private var showCreateSemester = false
     @State private var showAddSubject = false
     @State private var showEditSemester = false
-    @State private var rows: [(Subject, SubjectAttendanceResult, SubjectGradeResult)] = []
+    @State private var rows: [(Subject, SubjectAttendanceResult)] = []
 
     private var selectedSemester: Semester? {
         SemesterSelection.resolve(
@@ -25,20 +23,9 @@ struct SubjectsView: View {
         )
     }
 
-    /// Bumps when attendance marks change without changing row count (e.g. mark on Today).
     private var classStatusSignature: String {
         allClasses
             .map { "\($0.persistentModelID)|\($0.status.rawValue)|\($0.claim?.status.rawValue ?? "-")" }
-            .sorted()
-            .joined(separator: ";")
-    }
-
-    /// Bumps when assessment scores/weights change without adding/removing rows.
-    private var assessmentScoreSignature: String {
-        allAssessments
-            .map {
-                "\($0.persistentModelID)|\($0.scoredMarks ?? -1)|\($0.scaledToMarks)|\($0.maxMarks)|\($0.kind.rawValue)"
-            }
             .sorted()
             .joined(separator: ";")
     }
@@ -119,9 +106,7 @@ struct SubjectsView: View {
             }
             .onChange(of: selectedSemester?.subjectList.count ?? 0) { _, _ in refresh() }
             .onChange(of: allClasses.count) { _, _ in refresh() }
-            .onChange(of: allAssessments.count) { _, _ in refresh() }
             .onChange(of: classStatusSignature) { _, _ in refresh() }
-            .onChange(of: assessmentScoreSignature) { _, _ in refresh() }
         }
     }
 
@@ -136,35 +121,20 @@ struct SubjectsView: View {
                     Button("Add subject") { showAddSubject = true }
                 }
             } else {
-                Section {
-                    ForEach(rows, id: \.0.persistentModelID) { subject, attendance, grade in
-                        NavigationLink {
-                            SubjectDetailView(subject: subject)
-                                .onDisappear { refresh() }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(subject.name)
-                                    .font(.headline)
-                                HStack {
-                                    if let pct = attendance.attendance {
-                                        Text("Att \(AttendanceEngine.displayPercent(pct), specifier: "%.1f")%")
-                                    } else {
-                                        Text("Att —")
-                                    }
-                                    if let pct = grade.percent {
-                                        Text("· Grade \(pct, format: .number.precision(.fractionLength(0)))%")
-                                    } else {
-                                        Text("· Grade —")
-                                    }
-                                }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            }
-                        }
+                ForEach(rows, id: \.0.persistentModelID) { subject, attendance in
+                    NavigationLink {
+                        SubjectDetailView(subject: subject)
+                            .onDisappear { refresh() }
+                    } label: {
+                        SubjectAttendanceCard(subject: subject, attendance: attendance)
                     }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
             }
         }
+        .listStyle(.plain)
     }
 
     private func refresh() {
@@ -177,11 +147,54 @@ struct SubjectsView: View {
             subjects: subjects.map { $0.asAttendanceInput() },
             aggregateMinPercent: semester.aggregateMinPercent
         )
-        rows = zip(subjects, aggregate.subjectResults).map { subject, attendance in
-            (subject, attendance, GradeEngine.computeSubject(
-                subject.asGradeInput(attendanceFraction: attendance.attendance)
-            ))
+        rows = Array(zip(subjects, aggregate.subjectResults))
+    }
+}
+
+struct SubjectAttendanceCard: View {
+    let subject: Subject
+    let attendance: SubjectAttendanceResult
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(subject.name)
+                .font(.headline)
+                .foregroundStyle(.primary)
+
+            if attendance.hasData, let planned = attendance.withPlanned {
+                Text(String(format: "%.1f%%", AttendanceEngine.displayPercent(planned)))
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(AttendanceStandingColor.forFraction(planned))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    if let credited = attendance.attendance {
+                        Text("Credited: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(credited)))")
+                    }
+                    if let submitted = attendance.withSubmitted {
+                        Text("Submitted Claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(submitted)))")
+                    }
+                    if let without = attendance.withoutClaims {
+                        Text("Without claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(without)))")
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+
+                SubjectMissMessage(attendance: attendance)
+            } else {
+                Text("—")
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                Text("No marked classes yet")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

@@ -21,8 +21,6 @@ struct CreateSubjectView: View {
     @State private var name = ""
     @State private var code = ""
     @State private var credits = 2
-    @State private var gradingType: GradingType = .graded
-    @State private var countsTowardCGPA = true
     @State private var minWithClaims: Double = 75
     @State private var hasWithoutClaims = false
     @State private var minWithoutClaims: Double = 85
@@ -40,12 +38,6 @@ struct CreateSubjectView: View {
                     TextField("Subject name", text: $name)
                     TextField("Course code", text: $code)
                     Stepper("Credits: \(credits)", value: $credits, in: 0...10)
-                    Picker("Grading", selection: $gradingType) {
-                        Text("Graded").tag(GradingType.graded)
-                        Text("Pass / Fail").tag(GradingType.passFail)
-                        Text("Not graded").tag(GradingType.notGraded)
-                    }
-                    Toggle("Counts toward CGPA", isOn: $countsTowardCGPA)
                 } header: {
                     Text("Subject")
                 }
@@ -101,17 +93,14 @@ struct CreateSubjectView: View {
             name: name,
             code: code,
             credits: credits,
-            gradingType: gradingType,
-            countsTowardCGPA: countsTowardCGPA,
+            gradingType: .notGraded,
+            countsTowardCGPA: false,
             minPercentWithClaims: minWithClaims,
             minPercentWithoutClaims: hasWithoutClaims ? minWithoutClaims : nil,
             expectedHours: expectedHours,
             semester: semester
         )
         modelContext.insert(subject)
-        if gradingType == .graded {
-            ChristAssessmentTemplate.insertStandardTheory(into: subject, in: modelContext)
-        }
         try? modelContext.save()
         showTimetable = true
     }

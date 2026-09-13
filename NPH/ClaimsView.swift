@@ -13,8 +13,11 @@ struct ClaimsView: View {
 
     @State private var filter: ClaimStatus? = nil
     @State private var showCreateSemester = false
-    @State private var grouped: [(String, [Claim])] = []
+    @State private var attention: [Claim] = []
+    @State private var recent: [Claim] = []
     @State private var editingInstance: ClassInstance?
+
+    private let attentionDays = 5
 
     var body: some View {
         NavigationStack {
@@ -58,7 +61,7 @@ struct ClaimsView: View {
             .pickerStyle(.segmented)
             .padding()
 
-            if grouped.isEmpty {
+            if attention.isEmpty && recent.isEmpty {
                 ContentUnavailableView(
                     "No Claims",
                     systemImage: "paperclip",
@@ -66,30 +69,56 @@ struct ClaimsView: View {
                 )
             } else {
                 List {
-                    ForEach(grouped, id: \.0) { subjectName, claims in
-                        Section(subjectName) {
-                            ForEach(claims) { claim in
-                                Button {
-                                    if let instance = claim.classInstance {
-                                        editingInstance = instance
-                                    }
-                                } label: {
-                                    ClaimRow(claim: claim) {
-                                        refresh()
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button(role: .destructive) {
-                                        delete(claim)
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
-                                    }
-                                }
+                    if !attention.isEmpty {
+                        Section {
+                            ForEach(attention) { claim in
+                                claimButton(claim)
+                            }
+                        } header: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Needs attention")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text("Following claims need to be submitted urgently:")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .textCase(nil)
+                            .padding(.bottom, 4)
+                        }
+                    }
+
+                    if !recent.isEmpty {
+                        Section {
+                            ForEach(recent) { claim in
+                                claimButton(claim)
+                            }
+                        } header: {
+                            if !attention.isEmpty {
+                                Text("All claims")
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private func claimButton(_ claim: Claim) -> some View {
+        Button {
+            if let instance = claim.classInstance {
+                editingInstance = instance
+            }
+        } label: {
+            ClaimRow(claim: claim)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(ClaimDisplayColor.forStatus(claim.status).opacity(0.12))
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                delete(claim)
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
         }
     }
@@ -99,12 +128,24 @@ struct ClaimsView: View {
         if let filter {
             filtered = filtered.filter { $0.status == filter }
         }
-        let dict = Dictionary(grouping: filtered) { claim in
-            claim.classInstance?.subject?.name ?? "Unknown"
+
+        let cutoff = Calendar.current.date(byAdding: .day, value: -attentionDays, to: .now) ?? .now
+        let needsAttention = filtered.filter { claim in
+            guard claim.status == .planned else { return false }
+            let anchor = claim.classInstance?.start ?? claim.filedOn ?? .distantFuture
+            return anchor < cutoff
         }
-        grouped = dict.keys.sorted().map { ($0, dict[$0]!.sorted { lhs, rhs in
+        .sorted { lhs, rhs in
             (lhs.classInstance?.start ?? .distantPast) > (rhs.classInstance?.start ?? .distantPast)
-        }) }
+        }
+
+        let attentionIDs = Set(needsAttention.map(\.persistentModelID))
+        attention = needsAttention
+        recent = filtered
+            .filter { !attentionIDs.contains($0.persistentModelID) }
+            .sorted { lhs, rhs in
+                (lhs.classInstance?.start ?? .distantPast) > (rhs.classInstance?.start ?? .distantPast)
+            }
     }
 
     private func delete(_ claim: Claim) {
@@ -118,9 +159,7 @@ struct ClaimsView: View {
 }
 
 struct ClaimRow: View {
-    @Environment(\.modelContext) private var modelContext
     @Bindable var claim: Claim
-    var onChange: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -129,13 +168,18 @@ struct ClaimRow: View {
                     .font(.headline)
                 Spacer()
                 Text(claim.status.rawValue.capitalized)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ClaimDisplayColor.forStatus(claim.status))
+            }
+            if let subject = claim.classInstance?.subject?.name {
+                Text(subject)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
             if let start = claim.classInstance?.start {
-                Text(start, format: .dateTime.weekday().month().day().hour().minute())
+                Text(start, format: .dateTime.weekday().month().day().hour(.defaultDigits(amPM: .omitted)).minute())
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .environment(\.locale, Locale(identifier: "en_GB"))
             }
             if !claim.note.isEmpty {
                 Text(claim.note)

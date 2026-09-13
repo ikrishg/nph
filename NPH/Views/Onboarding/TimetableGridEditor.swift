@@ -148,14 +148,20 @@ struct TimetableDayEditor: View {
             set: { date in
                 guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }
                 let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
-                let hour = comps.hour ?? 0
-                let minute = comps.minute ?? 0
+                let hour = min(max(comps.hour ?? 0, ClassDayHours.earliestHour), ClassDayHours.latestHour)
+                var minute = comps.minute ?? 0
                 if end {
-                    blocks[i].endHour = hour
-                    blocks[i].endMinute = minute
+                    let endMinutes = hour * 60 + minute
+                    let capped = min(endMinutes, ClassDayHours.latestHour * 60)
+                    blocks[i].endHour = capped / 60
+                    blocks[i].endMinute = capped % 60
                 } else {
-                    blocks[i].startHour = hour
-                    blocks[i].startMinute = minute
+                    let startMinutes = hour * 60 + minute
+                    let minM = ClassDayHours.earliestHour * 60
+                    let maxStart = ClassDayHours.latestHour * 60 - ClassDuration.minutes
+                    let clamped = min(max(startMinutes, minM), maxStart)
+                    blocks[i].startHour = clamped / 60
+                    blocks[i].startMinute = clamped % 60
                     if blocks[i].endMinutes <= blocks[i].startMinutes {
                         let bumped = blocks[i].startMinutes + ClassDuration.minutes
                         blocks[i].endHour = bumped / 60

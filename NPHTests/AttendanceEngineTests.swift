@@ -298,7 +298,48 @@ struct AttendanceEngineTests {
             aggregateAttendance: nil
         )
         #expect(abs((result.attendance ?? 0) - 0.80) < 1e-9)
+        #expect(abs((result.withSubmitted ?? 0) - 0.90) < 1e-9)
+        #expect(abs((result.withPlanned ?? 0) - 0.90) < 1e-9)
         #expect(abs((result.effective ?? 0) - 0.90) < 1e-9)
+    }
+
+    @Test func submittedAndPlannedSplitSeparately() {
+        var rows: [AttendanceClassInput] = []
+        for _ in 0..<80 {
+            rows.append(.init(start: date(rows.count), status: .present))
+        }
+        for _ in 0..<5 {
+            rows.append(.init(start: date(rows.count), status: .absent))
+        }
+        for _ in 0..<10 {
+            rows.append(.init(
+                start: date(rows.count),
+                status: .absent,
+                claim: ClaimInput(type: .extracurricular, status: .submitted)
+            ))
+        }
+        for _ in 0..<5 {
+            rows.append(.init(
+                start: date(rows.count),
+                status: .absent,
+                claim: ClaimInput(type: .extracurricular, status: .planned)
+            ))
+        }
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: rows
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(abs((result.attendance ?? 0) - 0.80) < 1e-9)
+        #expect(abs((result.withSubmitted ?? 0) - 0.90) < 1e-9)
+        #expect(abs((result.withPlanned ?? 0) - 0.95) < 1e-9)
+        #expect(result.submittedAbsenceCount == 10)
+        #expect(result.plannedAbsenceCount == 5)
     }
 
     @Test func displayPercentNeverRoundsUp() {

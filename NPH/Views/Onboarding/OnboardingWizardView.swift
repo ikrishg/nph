@@ -222,9 +222,6 @@ struct OnboardingWizardView: View {
             filter: .entireRange,
             in: modelContext
         )
-        for subject in subjects where subject.gradingType == .graded && subject.assessmentList.isEmpty {
-            ChristAssessmentTemplate.insertStandardTheory(into: subject, in: modelContext)
-        }
         try? modelContext.save()
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
@@ -294,8 +291,8 @@ private struct WizardAddSubjectSheet: View {
             name: name.trimmingCharacters(in: .whitespaces),
             code: code.trimmingCharacters(in: .whitespaces),
             credits: credits,
-            gradingType: .graded,
-            countsTowardCGPA: true,
+            gradingType: .notGraded,
+            countsTowardCGPA: false,
             minPercentWithClaims: minWithClaims,
             minPercentWithoutClaims: nil,
             expectedHours: expectedHours,
