@@ -429,22 +429,22 @@ a:hover {
 
 @media (prefers-reduced-motion: no-preference) {
   .reveal {
-    opacity: 0;
-    transform: translateY(14px);
-    animation: rise 700ms var(--ease-out) both;
+    animation: rise 650ms var(--ease-out) both;
   }
 
   .reveal-delay {
-    animation-delay: 90ms;
+    animation-delay: 80ms;
   }
 
   .reveal-delay-2 {
-    animation-delay: 160ms;
+    animation-delay: 140ms;
   }
 
   @keyframes rise {
+    from {
+      transform: translateY(10px);
+    }
     to {
-      opacity: 1;
       transform: translateY(0);
     }
   }
