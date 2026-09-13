@@ -81,6 +81,9 @@ struct TodayView: View {
             }
             .navigationTitle(navigationTitleText)
             .toolbar { toolbarContent }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bulkSelectionInset
+            }
             .sheet(isPresented: $showOnboarding) {
                 OnboardingWizardView()
             }
@@ -202,17 +205,16 @@ struct TodayView: View {
                 }
             }
         }
-        if isSelecting {
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button("File claims") {
-                    showBulkClaim = true
-                }
-                .disabled(selectedIDs.isEmpty)
-                Spacer()
-                Button("Delete", role: .destructive) {
-                    confirmBulkDelete = true
-                }
-                .disabled(selectedIDs.isEmpty)
+    }
+
+    private var bulkSelectionInset: some View {
+        Group {
+            if isSelecting {
+                BulkSelectionBar(
+                    selectedCount: selectedIDs.count,
+                    onFileClaims: { showBulkClaim = true },
+                    onDelete: { confirmBulkDelete = true }
+                )
             }
         }
     }
