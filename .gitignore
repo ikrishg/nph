@@ -25,3 +25,5 @@ xcuserdata/
 # Vercel
 .vercel/
 .env*
+
+.agents/
