@@ -22,10 +22,21 @@ struct SubjectClassesView: View {
                 ForEach(subject.classList.sorted { $0.start > $1.start }) { instance in
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(instance.start, format: .dateTime.weekday().month().day().hour().minute())
-                            Text(instance.origin == .manual ? "Manual" : "Timetable")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                            if instance.origin == .summary {
+                                Text(instance.status == .present ? "Standing · Present" : "Standing · Absent")
+                                Text("No time slot")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text(
+                                    instance.start,
+                                    format: .dateTime.weekday().month().day().hour(.defaultDigits(amPM: .omitted)).minute()
+                                )
+                                .environment(\.locale, Locale(identifier: "en_GB"))
+                                Text(instance.origin == .manual ? "Manual" : "Timetable")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         Spacer()
                         AttendanceStatusControl(instance: instance, onChanged: onChanged)

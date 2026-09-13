@@ -23,7 +23,7 @@ struct UnmarkedBacklogView: View {
         let now = Date.now
         return semester.subjectList
             .flatMap(\.classList)
-            .filter { $0.status == .unmarked && $0.start <= now }
+            .filter { $0.origin != .summary && $0.status == .unmarked && $0.start <= now }
             .sorted { $0.start < $1.start }
     }
 

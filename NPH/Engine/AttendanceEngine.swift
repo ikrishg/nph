@@ -104,6 +104,21 @@ struct SubjectAttendanceResult: Equatable, Sendable {
     var classesNeededToReachMinimum: Int?
     /// True when one more absence drops below the standing minimum.
     var isOnTheEdge: Bool
+
+    /// Numerator for the subject's standing message (without-claims or planned).
+    var standingPresentCount: Int {
+        tracksWithoutClaimsMinimum ? presentCount : presentWithPlannedCount
+    }
+
+    /// Attendance after skipping `skips` future classes: `N / (T + skips)`.
+    func percentAfterSkipping(_ skips: Int) -> Double? {
+        guard hasData, total > 0, skips >= 0 else { return nil }
+        return AttendanceEngine.percentAfterSkipping(
+            standingPresent: standingPresentCount,
+            total: total,
+            skips: skips
+        )
+    }
 }
 
 struct AggregateAttendanceResult: Equatable, Sendable {
@@ -469,6 +484,17 @@ enum AttendanceEngine {
         let denominator = 1.0 - m
         let raw = numerator / denominator
         return Int(ceil(raw - 1e-12))
+    }
+
+    /// Projected standing after skipping future classes — numerator fixed, denominator grows.
+    static func percentAfterSkipping(
+        standingPresent: Int,
+        total: Int,
+        skips: Int
+    ) -> Double {
+        let denominator = total + max(0, skips)
+        guard denominator > 0 else { return 0 }
+        return Double(standingPresent) / Double(denominator)
     }
 
     /// Truncate toward zero for display — never round in the user's favour.

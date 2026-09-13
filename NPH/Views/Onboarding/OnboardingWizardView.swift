@@ -2,7 +2,8 @@
 //  OnboardingWizardView.swift
 //  NPH
 //
-//  Semester → subjects → Mon–Sat timetable. First-run when no semester exists.
+//  Semester → subjects → Mon–Sat timetable → optional past standing.
+//  Timetable generation is future-only unless the user opts into backfill.
 //
 
 import SwiftUI
@@ -17,6 +18,7 @@ struct OnboardingWizardView: View {
         case semester = 0
         case subjects = 1
         case timetable = 2
+        case standing = 3
     }
 
     @State private var step: Step = .semester
@@ -37,6 +39,10 @@ struct OnboardingWizardView: View {
     // Timetable
     @State private var blocks: [TimetableBlockDraft] = []
 
+    // Past standing (opt-in)
+    @State private var backfillFromTimetable = false
+    @State private var standingRows: [SubjectStandingDraft] = []
+
     private var filledBlockCount: Int {
         TimetablePersistence.filledBlockCount(blocks)
     }
@@ -51,6 +57,8 @@ struct OnboardingWizardView: View {
                     subjectsForm
                 case .timetable:
                     timetableForm
+                case .standing:
+                    standingForm
                 }
             }
             .navigationTitle(title)
@@ -83,6 +91,7 @@ struct OnboardingWizardView: View {
         case .semester: return "Semester"
         case .subjects: return "Subjects"
         case .timetable: return "Timetable"
+        case .standing: return "Past attendance"
         }
     }
 
@@ -100,8 +109,10 @@ struct OnboardingWizardView: View {
             Button("Next: Timetable") { step = .timetable }
                 .disabled(draftSubjects.isEmpty)
         case .timetable:
-            Button("Finish") { finish() }
+            Button("Next") { prepareStandingAndAdvance() }
                 .disabled(filledBlockCount == 0)
+        case .standing:
+            Button("Finish") { finish() }
         }
     }
 
@@ -167,7 +178,47 @@ struct OnboardingWizardView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text("Days can differ. Example: Mon 9:45–13:45 and 14:45–15:45. Each hour is \(ClassDuration.minutes) minutes.")
+                Text("Days can differ. Example: Mon 9:45–13:45 and 14:45–15:45. Each hour is \(ClassDuration.minutes) minutes. Past classes are not generated unless you opt in on the next step.")
+            }
+        }
+    }
+
+    private var standingForm: some View {
+        Form {
+            Section {
+                Toggle("Backfill past classes from timetable", isOn: $backfillFromTimetable)
+            } footer: {
+                Text("Off by default. Turn on only if you want every past timetable hour as a row to mark. Otherwise only future classes are created.")
+            }
+
+            Section {
+                ForEach($standingRows) { $row in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(row.code)
+                            .font(.headline)
+                        HStack {
+                            LabeledContent("Hours present") {
+                                TextField("0", text: $row.presentText)
+                                    .keyboardType(.numberPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .frame(width: 64)
+                            }
+                        }
+                        HStack {
+                            LabeledContent("Hours total") {
+                                TextField("0", text: $row.totalText)
+                                    .keyboardType(.numberPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .frame(width: 64)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            } header: {
+                Text("Or enter standing so far")
+            } footer: {
+                Text("Skip day-by-day entry: set present / total hours per subject. Creates standing blocks with no time slots. Leave blank to start from zero and mark going forward.")
             }
         }
     }
@@ -188,6 +239,19 @@ struct OnboardingWizardView: View {
         semester = created
         step = .subjects
         showAddSubject = true
+    }
+
+    private func prepareStandingAndAdvance() {
+        guard let semester else { return }
+        standingRows = semester.subjectList
+            .sorted { $0.displayCode < $1.displayCode }
+            .map {
+                SubjectStandingDraft(
+                    id: $0.persistentModelID,
+                    code: $0.displayCode
+                )
+            }
+        step = .standing
     }
 
     private func deleteSubjects(at offsets: IndexSet) {
@@ -211,11 +275,37 @@ struct OnboardingWizardView: View {
             subjects: subjects,
             in: modelContext
         )
+
+        // Future classes always; past timetable rows only if opted in.
         _ = ClassGenerator.generateFromTimetable(
             semester: semester,
-            filter: .entireRange,
+            filter: .futureOnly,
             in: modelContext
         )
+        if backfillFromTimetable {
+            _ = ClassGenerator.generateFromTimetable(
+                semester: semester,
+                filter: .pastOnly,
+                in: modelContext
+            )
+        }
+
+        let anchor = semester.startDate
+        for row in standingRows {
+            guard let subject = subjects.first(where: { $0.persistentModelID == row.id }) else { continue }
+            guard let total = Int(row.totalText.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  total > 0
+            else { continue }
+            let present = Int(row.presentText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+            _ = ClassGenerator.addSummaryStanding(
+                for: subject,
+                presentHours: present,
+                totalHours: total,
+                anchorDay: anchor,
+                in: modelContext
+            )
+        }
+
         try? modelContext.save()
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
@@ -226,6 +316,13 @@ struct OnboardingWizardView: View {
 private struct DraftSubject: Identifiable {
     var id: PersistentIdentifier
     var code: String
+}
+
+private struct SubjectStandingDraft: Identifiable {
+    var id: PersistentIdentifier
+    var code: String
+    var presentText: String = ""
+    var totalText: String = ""
 }
 
 private struct WizardAddSubjectSheet: View {
@@ -258,7 +355,7 @@ private struct WizardAddSubjectSheet: View {
                         in: 50...100
                     )
                 } footer: {
-                    Text("Without-claims minimum stays off. Place this subject on the timetable next.")
+                    Text("Without-claims minimum stays off. Place this subject on the timetable next. Past standing is optional after the timetable.")
                 }
             }
             .navigationTitle("Add Subject")

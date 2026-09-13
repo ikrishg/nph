@@ -11,7 +11,21 @@ struct TodayView: View {
     @Query(sort: \Semester.number) private var semesters: [Semester]
     @Query(sort: \ClassInstance.start) private var allClasses: [ClassInstance]
 
-    @State private var selectedDay = Calendar.current.startOfDay(for: .now)
+    @State private var selectedDay = Self.initialSelectedDay()
+
+    /// For `-screenshots`, open on the latest weekday that has classes so store shots aren’t empty Sundays.
+    private static func initialSelectedDay() -> Date {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        guard ProcessInfo.processInfo.arguments.contains("-screenshots") else { return today }
+        for offset in 0..<7 {
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
+            let weekday = calendar.component(.weekday, from: day)
+            // Seed timetable is Mon–Sat with almost no Sat load; prefer Mon–Fri for store shots.
+            if (2...6).contains(weekday) { return day }
+        }
+        return today
+    }
     @State private var showOnboarding = false
     @State private var showAddClass = false
     @State private var claimTarget: ClassInstance?
@@ -384,6 +398,7 @@ struct TodayView: View {
         )
 
         dayClasses = allClasses.filter { instance in
+            guard instance.origin != .summary else { return false }
             guard instance.subject?.semester?.persistentModelID == semester.persistentModelID else {
                 return false
             }

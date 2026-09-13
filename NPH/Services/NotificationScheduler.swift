@@ -53,7 +53,7 @@ final class NotificationScheduler: NSObject {
         center.removeAllPendingNotificationRequests()
 
         let upcoming = classes
-            .filter { $0.status == .unmarked && $0.end > now }
+            .filter { $0.origin != .summary && $0.status == .unmarked && $0.end > now }
             .sorted { $0.end < $1.end }
             .prefix(maxPending)
 

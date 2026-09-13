@@ -11,6 +11,7 @@
 - Attendance % display: big standing is present+credited (Today) or present+credited+submitted+planned (subject cards); also show submitted, planned, and without-claims lines. Color bands: >85 green, >80 orange, >75 yellow, else red.
 - Subject cards use course code (not name); expected hours on the right; sort lowest standing % first. Without-claims floor subjects show without-claims big with no claim lines.
 - “Needed for minimum %” uses without-claims standing when that floor exists, otherwise planned claims; future presents raise both numerator and denominator `(N+n)/(T+n)`.
+- Skip slack copy: “Skipping the next {x} classes, puts you at {N/(T+x)%}” (denominator grows; numerator stays).
 - Next to the big % show `(presentWithPlanned / hoursConducted)`. No credits in UI.
 - Subject classes belong in a separate/openable view, not fully inline on the subject detail (keeps scroll short).
 - Onboarding should be an easy wizard: create semester → add all subjects → shared Mon–Sat week timetable (cell = subject × hour).
@@ -28,6 +29,7 @@
 - Entitlements use iCloud container `iCloud.com.krishg.NPH` only (App Group removed with the widget).
 - Persistent store is Application Support `NPH.store`; Debug builds persist like Release; CloudKit init failure falls back to the same local store without wiping; wipe only if the local store is unreadable (moved to a `.backup-…` first).
 - No stored percentages: attendance/projections are derived at read time by `AttendanceEngine` over `ClassInstance` row counts (`withSubmitted` / `withPlanned` / credited standing).
-- Shared `TimetableSlot` + `Blackout` generate `ClassInstance` rows; cancelled classes are deleted, not flagged; generator and bulk delete are future-only.
+- Shared `TimetableSlot` + `Blackout` generate `ClassInstance` rows; cancelled classes are deleted, not flagged; generator and bulk delete are future-only. Past timetable backfill is opt-in (onboarding toggle). Summary standing hours use `ClassOrigin.summary` (no time slots; hidden from Today).
+- Manual add-class supports multiple periods (consecutive 60-minute blocks).
 - Widget extension was removed from the product scope.
 - Christite defaults in-app: subject floors often 75%; semester aggregate minimum commonly ~85% for ESE eligibility context; medical claim band still uses handbook-oriented 75–85 rules in the engine.

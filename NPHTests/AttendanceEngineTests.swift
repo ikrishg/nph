@@ -404,4 +404,15 @@ struct AttendanceEngineTests {
         let displayed = AttendanceEngine.displayPercent(0.8469, decimals: 1)
         #expect(displayed == 84.6)
     }
+
+    @Test func percentAfterSkippingGrowsDenominator() {
+        // 90/100 → skip 5 → 90/105
+        let projected = AttendanceEngine.percentAfterSkipping(
+            standingPresent: 90,
+            total: 100,
+            skips: 5
+        )
+        #expect(abs(projected - (90.0 / 105.0)) < 1e-12)
+        #expect(AttendanceEngine.displayPercent(projected) == 85.7)
+    }
 }
