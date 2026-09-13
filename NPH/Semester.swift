@@ -63,4 +63,8 @@ final class Semester {
     func isBlackedOut(_ date: Date, calendar: Calendar = .current) -> Bool {
         blackoutList.contains { $0.contains(date, calendar: calendar) }
     }
+
+    func blackout(covering date: Date, calendar: Calendar = .current) -> Blackout? {
+        blackoutList.first { $0.contains(date, calendar: calendar) }
+    }
 }

@@ -334,6 +334,9 @@ private struct WizardAddSubjectSheet: View {
     @State private var code = ""
     @State private var expectedHoursText = "60"
     @State private var minWithClaims: Double = 75
+    @State private var hasCourseDates = false
+    @State private var courseStart = Date()
+    @State private var courseEnd = Date()
 
     private var expectedHours: Int {
         max(0, Int(expectedHoursText) ?? 60)
@@ -357,6 +360,15 @@ private struct WizardAddSubjectSheet: View {
                 } footer: {
                     Text("Without-claims minimum stays off. Place this subject on the timetable next. Past standing is optional after the timetable.")
                 }
+                Section {
+                    Toggle("Course has its own dates", isOn: $hasCourseDates)
+                    if hasCourseDates {
+                        DatePicker("Starts", selection: $courseStart, displayedComponents: .date)
+                        DatePicker("Ends", selection: $courseEnd, displayedComponents: .date)
+                    }
+                } header: {
+                    Text("Course dates")
+                }
             }
             .navigationTitle("Add Subject")
             .toolbar {
@@ -365,14 +377,22 @@ private struct WizardAddSubjectSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { save() }
-                        .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(
+                            code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || (hasCourseDates && courseEnd < courseStart)
+                        )
                 }
+            }
+            .onAppear {
+                courseStart = semester.startDate
+                courseEnd = semester.classGenerationEndDate
             }
         }
     }
 
     private func save() {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let calendar = Calendar.current
         let subject = Subject(
             name: trimmed,
             code: trimmed,
@@ -382,6 +402,8 @@ private struct WizardAddSubjectSheet: View {
             minPercentWithClaims: minWithClaims,
             minPercentWithoutClaims: nil,
             expectedHours: expectedHours,
+            firstClassDate: hasCourseDates ? calendar.startOfDay(for: courseStart) : nil,
+            lastClassDate: hasCourseDates ? calendar.startOfDay(for: courseEnd) : nil,
             semester: semester
         )
         modelContext.insert(subject)
