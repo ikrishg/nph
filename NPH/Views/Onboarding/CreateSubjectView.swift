@@ -24,6 +24,9 @@ struct CreateSubjectView: View {
     @State private var minWithoutClaims: Double = 85
     @State private var expectedHoursText = "60"
     @State private var showTimetable = false
+    @State private var hasCourseDates = false
+    @State private var courseStart = Date()
+    @State private var courseEnd = Date()
 
     private var expectedHours: Int {
         max(0, Int(expectedHoursText) ?? 60)
@@ -62,6 +65,18 @@ struct CreateSubjectView: View {
                 } footer: {
                     Text("Place hours on the semester timetable after adding.")
                 }
+
+                Section {
+                    Toggle("Course has its own dates", isOn: $hasCourseDates)
+                    if hasCourseDates {
+                        DatePicker("Starts", selection: $courseStart, displayedComponents: .date)
+                        DatePicker("Ends", selection: $courseEnd, displayedComponents: .date)
+                    }
+                } header: {
+                    Text("Course dates")
+                } footer: {
+                    Text("When set, timetable fill only creates classes inside this window.")
+                }
             }
             .navigationTitle("Add Subject")
             .toolbar {
@@ -70,7 +85,10 @@ struct CreateSubjectView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { save() }
-                        .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(
+                            code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || (hasCourseDates && courseEnd < courseStart)
+                        )
                 }
             }
             .sheet(isPresented: $showTimetable, onDismiss: {
@@ -81,11 +99,16 @@ struct CreateSubjectView: View {
                     onCreated?()
                 }
             }
+            .onAppear {
+                courseStart = semester.startDate
+                courseEnd = semester.classGenerationEndDate
+            }
         }
     }
 
     private func save() {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let calendar = Calendar.current
         let subject = Subject(
             name: trimmed,
             code: trimmed,
@@ -95,6 +118,8 @@ struct CreateSubjectView: View {
             minPercentWithClaims: minWithClaims,
             minPercentWithoutClaims: hasWithoutClaims ? minWithoutClaims : nil,
             expectedHours: expectedHours,
+            firstClassDate: hasCourseDates ? calendar.startOfDay(for: courseStart) : nil,
+            lastClassDate: hasCourseDates ? calendar.startOfDay(for: courseEnd) : nil,
             semester: semester
         )
         modelContext.insert(subject)

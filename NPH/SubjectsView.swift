@@ -14,6 +14,7 @@ struct SubjectsView: View {
     @State private var showCreateSemester = false
     @State private var showAddSubject = false
     @State private var showEditSemester = false
+    @State private var showBlackouts = false
     @State private var rows: [(Subject, SubjectAttendanceResult)] = []
 
     private var selectedSemester: Semester? {
@@ -61,6 +62,9 @@ struct SubjectsView: View {
                                 Button("Edit semester", systemImage: "pencil") {
                                     showEditSemester = true
                                 }
+                                Button("Manage blackouts", systemImage: "calendar.badge.minus") {
+                                    showBlackouts = true
+                                }
                             }
                             Button("New semester", systemImage: "plus") {
                                 showCreateSemester = true
@@ -86,6 +90,19 @@ struct SubjectsView: View {
             .sheet(isPresented: $showEditSemester) {
                 if let semester = selectedSemester {
                     EditSemesterView(semester: semester) { refresh() }
+                }
+            }
+            .sheet(isPresented: $showBlackouts) {
+                if let semester = selectedSemester {
+                    NavigationStack {
+                        BlackoutsView(semester: semester)
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button("Done") { showBlackouts = false }
+                                }
+                            }
+                    }
+                    .onDisappear { refresh() }
                 }
             }
             .sheet(isPresented: $showAddSubject) {

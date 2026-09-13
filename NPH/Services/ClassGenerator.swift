@@ -149,13 +149,67 @@ enum ClassGenerator {
             inserted += 1
         }
 
-        if subject.firstClassDate == nil {
-            subject.firstClassDate = subject.classList.map(\.start).min()
-        }
-        subject.lastClassDate = subject.classList.map(\.start).max()
-
         try? context.save()
         return (inserted, batchID)
+    }
+
+    /// Generation window for a subject: semester span clamped by optional course dates.
+    static func generationWindow(
+        for subject: Subject,
+        semester: Semester,
+        calendar: Calendar = .current
+    ) -> (start: Date, end: Date)? {
+        let semesterStart = calendar.startOfDay(for: semester.startDate)
+        let semesterEnd = calendar.startOfDay(for: semester.classGenerationEndDate)
+        var start = semesterStart
+        var end = semesterEnd
+        if let courseStart = subject.firstClassDate {
+            start = max(start, calendar.startOfDay(for: courseStart))
+        }
+        if let courseEnd = subject.lastClassDate {
+            end = min(end, calendar.startOfDay(for: courseEnd))
+        }
+        guard start <= end else { return nil }
+        return (start, end)
+    }
+
+    /// Inserts missing timetable classes for a single calendar day (⋯ → Fill from timetable).
+    @MainActor
+    @discardableResult
+    static func fillDayFromTimetable(
+        semester: Semester,
+        day: Date,
+        in context: ModelContext,
+        calendar: Calendar = .current
+    ) -> Int {
+        let dayStart = calendar.startOfDay(for: day)
+        guard !dayIsBlackedOut(dayStart, blackouts: blackoutRanges(from: semester), calendar: calendar)
+        else { return 0 }
+
+        let blackouts = blackoutRanges(from: semester)
+        var total = 0
+        let grouped = Dictionary(grouping: semester.timetableSlotList) { slot in
+            slot.subject?.persistentModelID
+        }
+        for (_, slots) in grouped {
+            guard let subject = slots.first?.subject else { continue }
+            guard let window = generationWindow(for: subject, semester: semester, calendar: calendar),
+                  dayStart >= window.start, dayStart <= window.end
+            else { continue }
+            let weekly = slots.map(\.asWeeklySlot)
+            let result = generate(
+                for: subject,
+                slots: weekly,
+                rangeStart: dayStart,
+                rangeEnd: dayStart,
+                filter: .entireRange,
+                blackouts: blackouts,
+                in: context,
+                calendar: calendar
+            )
+            total += result.inserted
+        }
+        return total
     }
 
     /// Generate from every filled semester timetable slot (grouped by subject).
@@ -176,12 +230,14 @@ enum ClassGenerator {
         }
         for (_, slots) in grouped {
             guard let subject = slots.first?.subject else { continue }
+            guard let window = generationWindow(for: subject, semester: semester, calendar: calendar)
+            else { continue }
             let weekly = slots.map(\.asWeeklySlot)
             let result = generate(
                 for: subject,
                 slots: weekly,
-                rangeStart: semester.startDate,
-                rangeEnd: semester.classGenerationEndDate,
+                rangeStart: window.start,
+                rangeEnd: window.end,
                 filter: filter,
                 blackouts: blackouts,
                 in: context,
@@ -257,15 +313,17 @@ enum ClassGenerator {
     static func applyNoClassesDay(
         semester: Semester,
         day: Date,
-        note: String = "No classes",
+        note: String,
         in context: ModelContext,
         calendar: Calendar = .current
     ) -> Blackout {
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let dayStart = calendar.startOfDay(for: day)
         if let existing = semester.blackoutList.first(where: {
             calendar.isDate($0.startDate, inSameDayAs: dayStart)
                 && calendar.isDate($0.endDate, inSameDayAs: dayStart)
         }) {
+            existing.note = trimmed
             _ = deleteUnmarkedGenerated(
                 in: semester,
                 from: dayStart,
@@ -273,12 +331,13 @@ enum ClassGenerator {
                 in: context,
                 calendar: calendar
             )
+            try? context.save()
             return existing
         }
         let blackout = Blackout(
             startDate: dayStart,
             endDate: dayStart,
-            note: note,
+            note: trimmed,
             semester: semester
         )
         context.insert(blackout)

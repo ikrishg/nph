@@ -13,18 +13,25 @@ struct TodayView: View {
 
     @State private var selectedDay = Self.initialSelectedDay()
 
-    /// For `-screenshots`, open on the latest weekday that has classes so store shots aren’t empty Sundays.
+    /// Prefer a non-Sunday day for screenshots and when “today” is Sunday.
     private static func initialSelectedDay() -> Date {
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
-        guard ProcessInfo.processInfo.arguments.contains("-screenshots") else { return today }
-        for offset in 0..<7 {
-            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
-            let weekday = calendar.component(.weekday, from: day)
-            // Seed timetable is Mon–Sat with almost no Sat load; prefer Mon–Fri for store shots.
-            if (2...6).contains(weekday) { return day }
+        var day = calendar.startOfDay(for: .now)
+        if ProcessInfo.processInfo.arguments.contains("-screenshots") {
+            for offset in 0..<7 {
+                guard let candidate = calendar.date(byAdding: .day, value: -offset, to: day) else { continue }
+                let weekday = calendar.component(.weekday, from: candidate)
+                if (2...6).contains(weekday) { return candidate }
+            }
         }
-        return today
+        return skippingSunday(day, calendar: calendar)
+    }
+
+    /// Sundays are excluded from day navigation entirely.
+    private static func skippingSunday(_ date: Date, calendar: Calendar = .current) -> Date {
+        let day = calendar.startOfDay(for: date)
+        guard calendar.component(.weekday, from: day) == 1 else { return day }
+        return calendar.date(byAdding: .day, value: 1, to: day).map { calendar.startOfDay(for: $0) } ?? day
     }
     @State private var showOnboarding = false
     @State private var showAddClass = false
@@ -38,6 +45,7 @@ struct TodayView: View {
     @State private var noClassesReason = ""
     @State private var showBulkClaim = false
     @State private var confirmBulkDelete = false
+    @State private var showBlackouts = false
 
     private var calendar: Calendar { .current }
 
@@ -121,6 +129,19 @@ struct TodayView: View {
                     refresh()
                 }
             }
+            .sheet(isPresented: $showBlackouts) {
+                if let semester = daySemester {
+                    NavigationStack {
+                        BlackoutsView(semester: semester)
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button("Done") { showBlackouts = false }
+                                }
+                            }
+                    }
+                    .onDisappear { refresh() }
+                }
+            }
             .alert("No classes today", isPresented: $showNoClassesReason) {
                 TextField("Reason", text: $noClassesReason)
                 Button("Cancel", role: .cancel) {
@@ -129,18 +150,20 @@ struct TodayView: View {
                 Button("Confirm") {
                     guard let semester = daySemester else { return }
                     let note = noClassesReason.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !note.isEmpty else { return }
                     _ = ClassGenerator.applyNoClassesDay(
                         semester: semester,
                         day: selectedDay,
-                        note: note.isEmpty ? "No classes" : note,
+                        note: note,
                         in: modelContext
                     )
                     noClassesReason = ""
                     rescheduleNotifications()
                     refresh()
                 }
+                .disabled(noClassesReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } message: {
-                Text("Optional note for this blackout day.")
+                Text("Add a reason for this blackout day.")
             }
             .confirmationDialog(
                 "Delete \(selectedIDs.count) class\(selectedIDs.count == 1 ? "" : "es")?",
@@ -192,6 +215,12 @@ struct TodayView: View {
                 .labelsHidden()
                 .datePickerStyle(.compact)
                 .accessibilityLabel("Selected date")
+                .onChange(of: selectedDay) { _, newValue in
+                    let clamped = Self.skippingSunday(newValue, calendar: calendar)
+                    if !calendar.isDate(clamped, inSameDayAs: newValue) {
+                        selectedDay = clamped
+                    }
+                }
             }
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
@@ -200,7 +229,7 @@ struct TodayView: View {
             } else {
                 if !isSelectedToday {
                     Button("Today") {
-                        selectedDay = calendar.startOfDay(for: .now)
+                        selectedDay = Self.skippingSunday(calendar.startOfDay(for: .now), calendar: calendar)
                     }
                 }
                 Button {
@@ -234,20 +263,28 @@ struct TodayView: View {
     }
 
     private func jumpToTodayOrActiveSemester() {
-        let today = calendar.startOfDay(for: .now)
+        let today = Self.skippingSunday(calendar.startOfDay(for: .now), calendar: calendar)
         if SemesterSelection.semesterForToday(from: semesters, now: today) != nil {
             selectedDay = today
         } else if let active = SemesterSelection.resolve(from: semesters, preferredNumber: nil) {
-            selectedDay = calendar.startOfDay(for: active.startDate)
+            selectedDay = Self.skippingSunday(calendar.startOfDay(for: active.startDate), calendar: calendar)
         } else {
             selectedDay = today
         }
     }
 
     private func shiftDay(by days: Int) {
-        if let next = calendar.date(byAdding: .day, value: days, to: selectedDay) {
-            selectedDay = calendar.startOfDay(for: next)
+        let step = days >= 0 ? 1 : -1
+        var cursor = selectedDay
+        var remaining = abs(days)
+        while remaining > 0 {
+            guard let next = calendar.date(byAdding: .day, value: step, to: cursor) else { return }
+            cursor = calendar.startOfDay(for: next)
+            if calendar.component(.weekday, from: cursor) != 1 {
+                remaining -= 1
+            }
         }
+        selectedDay = cursor
     }
 
     @ViewBuilder
@@ -289,7 +326,7 @@ struct TodayView: View {
 
             Section {
                 if dayClasses.isEmpty {
-                    Text(dayAlreadyBlackedOut ? "Blacked out" : "Nothing scheduled")
+                    Text(emptyDayMessage(semester: semester))
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(dayClasses) { instance in
@@ -331,6 +368,16 @@ struct TodayView: View {
                             noClassesReason = ""
                             showNoClassesReason = true
                         }
+                        if daySemester != nil {
+                            Button("Fill from timetable") {
+                                fillFromTimetable()
+                            }
+                        }
+                    }
+                    if daySemester != nil {
+                        Button("Manage blackouts", systemImage: "calendar.badge.minus") {
+                            showBlackouts = true
+                        }
                     }
                     Divider()
                     if !dayClasses.isEmpty {
@@ -353,6 +400,25 @@ struct TodayView: View {
             }
         }
         .textCase(nil)
+    }
+
+    private func emptyDayMessage(semester: Semester) -> String {
+        if let note = semester.blackout(covering: selectedDay)?.note.trimmingCharacters(in: .whitespacesAndNewlines),
+           !note.isEmpty {
+            return note
+        }
+        return "Nothing scheduled"
+    }
+
+    private func fillFromTimetable() {
+        guard let semester = daySemester else { return }
+        _ = ClassGenerator.fillDayFromTimetable(
+            semester: semester,
+            day: selectedDay,
+            in: modelContext
+        )
+        rescheduleNotifications()
+        refresh()
     }
 
     private func toggleSelection(_ instance: ClassInstance) {

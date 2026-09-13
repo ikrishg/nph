@@ -37,7 +37,7 @@ struct BulkFileClaimView: View {
                         Text("Credited").tag(ClaimStatus.credited)
                         Text("Rejected").tag(ClaimStatus.rejected)
                     }
-                    TextField("Note (optional)", text: $note, axis: .vertical)
+                    TextField("Event name", text: $note, axis: .vertical)
                         .lineLimit(3...6)
                 }
                 if saveFailed {
