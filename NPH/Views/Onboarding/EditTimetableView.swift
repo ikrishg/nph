@@ -1,0 +1,74 @@
+//
+//  EditTimetableView.swift
+//  NPH
+//
+
+import SwiftUI
+import SwiftData
+
+struct EditTimetableView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    let semester: Semester
+    var regenerateFuture: Bool = true
+    var onDone: () -> Void = {}
+
+    @State private var blocks: [TimetableBlockDraft] = []
+
+    private var subjects: [Subject] {
+        semester.subjectList.sorted { $0.name < $1.name }
+    }
+
+    private var filledBlockCount: Int {
+        TimetablePersistence.filledBlockCount(blocks)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TimetableDayEditor(subjects: subjects, blocks: $blocks)
+                Section {
+                    EmptyView()
+                } footer: {
+                    Text("Each day can have different times. A block like 9:45–13:45 becomes four \(ClassDuration.minutes)-minute classes. Saving rebuilds future generated classes; past marked rows stay.")
+                }
+            }
+            .navigationTitle("Timetable")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(filledBlockCount == 0 || subjects.isEmpty)
+                }
+            }
+            .onAppear {
+                blocks = TimetablePersistence.loadBlocks(from: semester)
+            }
+        }
+    }
+
+    private func save() {
+        if regenerateFuture {
+            for subject in semester.subjectList {
+                _ = ClassGenerator.deleteFutureGenerated(for: subject, in: modelContext)
+            }
+        }
+        TimetablePersistence.replaceSlots(
+            semester: semester,
+            blocks: blocks,
+            subjects: subjects,
+            in: modelContext
+        )
+        _ = ClassGenerator.generateFromTimetable(
+            semester: semester,
+            filter: .futureOnly,
+            in: modelContext
+        )
+        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
+        NotificationScheduler.shared.reschedule(classes: all)
+        onDone()
+        dismiss()
+    }
+}
