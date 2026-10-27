@@ -112,6 +112,7 @@ struct CreateSemesterView: View {
 struct EditSemesterView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
     @Bindable var semester: Semester
     var onDone: () -> Void = {}
 
@@ -224,8 +225,12 @@ struct EditSemesterView: View {
     }
 
     private func deleteSemester() {
+        let deletedNumber = semester.number
         modelContext.delete(semester)
         try? modelContext.save()
+        if selectedSemesterNumber == deletedNumber {
+            selectedSemesterNumber = 0
+        }
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
         onDone()

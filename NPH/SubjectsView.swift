@@ -18,10 +18,11 @@ struct SubjectsView: View {
     @State private var rows: [(Subject, SubjectAttendanceResult)] = []
 
     private var selectedSemester: Semester? {
-        SemesterSelection.resolve(
-            from: semesters,
-            preferredNumber: selectedSemesterNumber == 0 ? nil : selectedSemesterNumber
-        )
+        SemesterSelection.resolveStored(from: semesters, storedNumber: selectedSemesterNumber)
+    }
+
+    private func syncSemesterSelection() {
+        _ = SemesterSelection.syncStoredNumber(&selectedSemesterNumber, semesters: semesters)
     }
 
     private var classStatusSignature: String {
@@ -50,28 +51,14 @@ struct SubjectsView: View {
             .toolbar {
                 if !semesters.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
-                        Menu {
-                            ForEach(semesters, id: \.persistentModelID) { sem in
-                                Button(sem.name) {
-                                    selectedSemesterNumber = sem.number
-                                    refresh()
-                                }
-                            }
-                            Divider()
-                            if selectedSemester != nil {
-                                Button("Edit semester", systemImage: "pencil") {
-                                    showEditSemester = true
-                                }
-                                Button("Manage blackouts", systemImage: "calendar.badge.minus") {
-                                    showBlackouts = true
-                                }
-                            }
-                            Button("New semester", systemImage: "plus") {
-                                showCreateSemester = true
-                            }
-                        } label: {
-                            Label("Semester", systemImage: "calendar")
-                        }
+                        SemesterSwitcherMenu(
+                            semesters: semesters,
+                            selectedSemesterNumber: $selectedSemesterNumber,
+                            onSelected: { refresh() },
+                            onNewSemester: { showCreateSemester = true },
+                            onEditSemester: { showEditSemester = true },
+                            onManageBlackouts: { showBlackouts = true }
+                        )
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
@@ -111,13 +98,14 @@ struct SubjectsView: View {
                 }
             }
             .onAppear {
-                if selectedSemesterNumber == 0, let resolved = selectedSemester {
-                    selectedSemesterNumber = resolved.number
-                }
+                syncSemesterSelection()
                 refresh()
             }
             .onChange(of: selectedSemesterNumber) { _, _ in refresh() }
-            .onChange(of: semesters.count) { _, _ in refresh() }
+            .onChange(of: semesters.count) { _, _ in
+                syncSemesterSelection()
+                refresh()
+            }
             .onChange(of: showAddSubject) { _, isShowing in
                 if !isShowing { refresh() }
             }

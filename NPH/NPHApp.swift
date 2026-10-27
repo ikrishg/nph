@@ -11,14 +11,18 @@ struct NPHApp: App {
     private let sharedModelContainer: ModelContainer
 
     init() {
-        let wantsScreenshots = ProcessInfo.processInfo.arguments.contains("-screenshots")
-        if wantsScreenshots {
+        let args = ProcessInfo.processInfo.arguments
+        let wantsScreenshots = args.contains("-screenshots")
+        let wantsTwoSemesters = args.contains("-uiTestTwoSemesters")
+        if wantsTwoSemesters {
+            sharedModelContainer = PreviewContainer.makeTwoSemesters()
+        } else if wantsScreenshots {
             sharedModelContainer = PreviewContainer.make()
         } else {
             sharedModelContainer = ModelContainerFactory.shared
         }
         NotificationScheduler.shared.configure()
-        if !wantsScreenshots {
+        if !wantsScreenshots && !wantsTwoSemesters {
             NotificationScheduler.shared.requestAuthorization()
         }
     }

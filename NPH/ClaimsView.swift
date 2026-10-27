@@ -28,6 +28,7 @@ struct ClaimsView: View {
     @Query(sort: \Semester.number) private var semesters: [Semester]
     @Query private var allClaims: [Claim]
 
+    @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
     @State private var filter: ClaimStatus? = nil
     @State private var showCreateSemester = false
     @State private var attention: [ClaimGroup] = []
@@ -35,6 +36,22 @@ struct ClaimsView: View {
     @State private var editingInstance: ClassInstance?
 
     private let attentionDays = 5
+
+    private var selectedSemester: Semester? {
+        SemesterSelection.resolveStored(from: semesters, storedNumber: selectedSemesterNumber)
+    }
+
+    private func syncSemesterSelection() {
+        _ = SemesterSelection.syncStoredNumber(&selectedSemesterNumber, semesters: semesters)
+    }
+
+    private var semesterClaims: [Claim] {
+        guard let semester = selectedSemester else { return [] }
+        let semesterID = semester.persistentModelID
+        return allClaims.filter { claim in
+            claim.classInstance?.subject?.semester?.persistentModelID == semesterID
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -52,6 +69,18 @@ struct ClaimsView: View {
                 }
             }
             .navigationTitle("Claims")
+            .toolbar {
+                if !semesters.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        SemesterSwitcherMenu(
+                            semesters: semesters,
+                            selectedSemesterNumber: $selectedSemesterNumber,
+                            onSelected: { refresh() },
+                            onNewSemester: { showCreateSemester = true }
+                        )
+                    }
+                }
+            }
             .sheet(isPresented: $showCreateSemester) {
                 OnboardingWizardView()
             }
@@ -59,8 +88,16 @@ struct ClaimsView: View {
                 FileClaimView(instance: instance)
                     .onDisappear { refresh() }
             }
-            .onAppear { refresh() }
+            .onAppear {
+                syncSemesterSelection()
+                refresh()
+            }
+            .onChange(of: selectedSemesterNumber) { _, _ in refresh() }
             .onChange(of: allClaims.count) { _, _ in refresh() }
+            .onChange(of: semesters.count) { _, _ in
+                syncSemesterSelection()
+                refresh()
+            }
             .onChange(of: filter) { _, _ in refresh() }
         }
     }
@@ -146,8 +183,9 @@ struct ClaimsView: View {
     }
 
     private func count(for status: ClaimStatus?) -> Int {
-        guard let status else { return allClaims.count }
-        return allClaims.filter { $0.status == status }.count
+        let scoped = semesterClaims
+        guard let status else { return scoped.count }
+        return scoped.filter { $0.status == status }.count
     }
 
     private func segmentTitle(_ name: String, count: Int, active: Bool) -> String {
@@ -155,7 +193,7 @@ struct ClaimsView: View {
     }
 
     private func refresh() {
-        var filtered = allClaims
+        var filtered = semesterClaims
         if let filter {
             filtered = filtered.filter { $0.status == filter }
         }
