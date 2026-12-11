@@ -41,6 +41,7 @@ struct OnboardingWizardView: View {
 
     // Timetable
     @State private var blocks: [TimetableBlockDraft] = []
+    @State private var openBlockID: UUID?
 
     // Past standing (opt-in)
     @State private var backfillFromTimetable = false
@@ -233,15 +234,21 @@ struct OnboardingWizardView: View {
             if let semester {
                 TimetableDayEditor(
                     subjects: semester.subjectList.sorted { $0.displayCode < $1.displayCode },
-                    blocks: $blocks
+                    blocks: $blocks,
+                    openBlockID: $openBlockID
                 )
             }
             Section {
                 EmptyView()
             } footer: {
-                Text("Days can differ. Example: Mon 9:45–13:45 and 14:45–15:45. Each hour is \(ClassDuration.minutes) minutes. Past classes are not generated unless you opt in on the next step.")
+                Text("Days can differ. Example: Mon 09:45–13:45 and 14:45–15:45. Times are in 15-minute steps and each class is \(ClassDuration.minutes) minutes. Past classes are not generated unless you opt in on the next step.")
             }
         }
+        .timetableBlockEditing(
+            subjects: semester?.subjectList.sorted { $0.displayCode < $1.displayCode } ?? [],
+            blocks: $blocks,
+            openBlockID: $openBlockID
+        )
     }
 
     private var standingForm: some View {

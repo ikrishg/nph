@@ -18,7 +18,7 @@ struct AddClassSheet: View {
 
     @State private var selectedIndex = 0
     @State private var selectedDay: Date = Calendar.current.startOfDay(for: .now)
-    @State private var start: Date = .now
+    @State private var startMinutes = 9 * 60
     @State private var periodCount = 1
 
     private var calendar: Calendar { .current }
@@ -37,52 +37,71 @@ struct AddClassSheet: View {
         return existingClasses
     }
 
+    private var start: Date {
+        calendar.date(
+            bySettingHour: startMinutes / 60,
+            minute: startMinutes % 60,
+            second: 0,
+            of: effectiveDay
+        ) ?? effectiveDay
+    }
+
     private var maxPeriodsFromStart: Int {
-        ClassDayHours.maxPeriods(from: start)
+        max(1, (ClassTimeGrid.latest - startMinutes) / ClassDuration.minutes)
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 if subjects.isEmpty {
-                    Text("Add a subject first.")
-                        .foregroundStyle(.secondary)
+                    Section {
+                        Text("Add a subject first.")
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
-                    if subjects.count > 1 {
-                        Picker("Subject", selection: $selectedIndex) {
-                            ForEach(subjects.indices, id: \.self) { index in
-                                Text(subjects[index].displayCode).tag(index)
+                    Section {
+                        if subjects.count > 1 {
+                            Picker("Subject", selection: $selectedIndex) {
+                                ForEach(subjects.indices, id: \.self) { index in
+                                    Text(subjects[index].displayCode).tag(index)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                        }
+                        if allowsDateSelection {
+                            DatePicker("Date", selection: $selectedDay, displayedComponents: .date)
+                        } else {
+                            LabeledContent("Date") {
+                                Text(day, format: .dateTime.weekday(.wide).month().day())
                             }
                         }
-                    }
-                    if allowsDateSelection {
-                        DatePicker("Date", selection: $selectedDay, displayedComponents: .date)
-                    } else {
-                        LabeledContent("Date") {
-                            Text(day, format: .dateTime.weekday(.wide).month().day())
+                        Picker("Start", selection: $startMinutes) {
+                            ForEach(
+                                ClassTimeGrid.options(
+                                    in: ClassTimeGrid.earliest...ClassTimeGrid.latestStart,
+                                    including: startMinutes
+                                ),
+                                id: \.self
+                            ) { minutes in
+                                Text(ClassTimeGrid.label(minutes)).tag(minutes)
+                            }
                         }
+                        .pickerStyle(.menu)
                     }
-                    DatePicker(
-                        "Start",
-                        selection: $start,
-                        displayedComponents: [.hourAndMinute]
-                    )
-                    .environment(\.locale, ClassTimeFormat.locale)
-                    Stepper(
-                        "Periods: \(periodCount)",
-                        value: $periodCount,
-                        in: 1...max(1, maxPeriodsFromStart)
-                    )
-                    Text(
-                        periodCount == 1
-                            ? "One \(ClassDuration.minutes)-minute class."
-                            : "\(periodCount) separate \(ClassDuration.minutes)-minute blocks back to back."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    Text("Classes run between 06:00 and 18:00.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+
+                    Section {
+                        Stepper(
+                            "Periods: \(periodCount)",
+                            value: $periodCount,
+                            in: 1...maxPeriodsFromStart
+                        )
+                    } footer: {
+                        Text(
+                            periodCount == 1
+                                ? "One \(ClassDuration.minutes)-minute class. Classes run between 06:00 and 18:00."
+                                : "\(periodCount) back-to-back \(ClassDuration.minutes)-minute classes. Classes run between 06:00 and 18:00."
+                        )
+                    }
                 }
             }
             .navigationTitle("Add Class")
@@ -105,14 +124,8 @@ struct AddClassSheet: View {
                 guard allowsDateSelection else { return }
                 applyDefaults()
             }
-            .onChange(of: start) { _, newValue in
-                let clamped = ClassDayHours.clampClassStart(
-                    ClassDayHours.combine(day: effectiveDay, timeFrom: newValue)
-                )
-                if clamped != newValue {
-                    start = clamped
-                }
-                periodCount = min(periodCount, max(1, ClassDayHours.maxPeriods(from: clamped)))
+            .onChange(of: startMinutes) { _, _ in
+                periodCount = min(periodCount, maxPeriodsFromStart)
             }
         }
     }
@@ -135,15 +148,12 @@ struct AddClassSheet: View {
             }) {
                 selectedIndex = index
             }
-            start = ClassDayHours.combine(day: effectiveDay, timeFrom: last.end)
+            let comps = calendar.dateComponents([.hour, .minute], from: last.end)
+            let minutes = (comps.hour ?? 9) * 60 + (comps.minute ?? 0)
+            startMinutes = min(max(minutes, ClassTimeGrid.earliest), ClassTimeGrid.latestStart)
         } else {
             if subjects.count == 1 { selectedIndex = 0 }
-            var comps = calendar.dateComponents([.year, .month, .day], from: effectiveDay)
-            comps.hour = 9
-            comps.minute = 0
-            start = ClassDayHours.clampClassStart(
-                calendar.date(from: comps) ?? effectiveDay
-            )
+            startMinutes = 9 * 60
         }
         periodCount = 1
     }
@@ -151,12 +161,9 @@ struct AddClassSheet: View {
     private func add() {
         guard subjects.indices.contains(selectedIndex) else { return }
         let subject = subjects[selectedIndex]
-        let clampedStart = ClassDayHours.clampClassStart(
-            ClassDayHours.combine(day: effectiveDay, timeFrom: start)
-        )
         _ = ClassGenerator.addManualPeriods(
             for: subject,
-            start: clampedStart,
+            start: start,
             periodCount: periodCount,
             in: modelContext
         )

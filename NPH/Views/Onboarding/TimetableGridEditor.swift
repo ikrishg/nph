@@ -39,11 +39,40 @@ struct TimetableBlockDraft: Identifiable, Equatable {
     }
 }
 
+/// 15-minute time grid shared by timetable blocks and manual class entry.
+enum ClassTimeGrid {
+    static let stepMinutes = 15
+    static var earliest: Int { ClassDayHours.earliestHour * 60 }
+    static var latest: Int { ClassDayHours.latestHour * 60 }
+    static var latestStart: Int { latest - ClassDuration.minutes }
+
+    static func label(_ minutes: Int) -> String {
+        String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
+
+    /// Grid options in `range`; includes `including` when it is off-grid so existing data stays selectable.
+    static func options(in range: ClosedRange<Int>, including current: Int? = nil) -> [Int] {
+        guard range.lowerBound <= range.upperBound else { return [] }
+        var values = Array(stride(from: range.lowerBound, through: range.upperBound, by: stepMinutes))
+        if let current, range.contains(current), !values.contains(current) {
+            values.append(current)
+            values.sort()
+        }
+        return values
+    }
+
+    static func snapUp(_ minutes: Int) -> Int {
+        let remainder = minutes % stepMinutes
+        return remainder == 0 ? minutes : minutes + (stepMinutes - remainder)
+    }
+}
+
 struct TimetableDayEditor: View {
     let subjects: [Subject]
     @Binding var blocks: [TimetableBlockDraft]
+    @Binding var openBlockID: UUID?
 
-    private let weekdays: [(Int, String)] = [
+    private static let weekdays: [(Int, String)] = [
         (2, "Monday"),
         (3, "Tuesday"),
         (4, "Wednesday"),
@@ -57,21 +86,21 @@ struct TimetableDayEditor: View {
     }
 
     var body: some View {
-        ForEach(weekdays, id: \.0) { weekday, label in
+        ForEach(Self.weekdays, id: \.0) { weekday, label in
             Section {
-                let dayBlocks = bindingBlocks(for: weekday)
-                if dayBlocks.isEmpty {
-                    Text("No classes")
-                        .foregroundStyle(.secondary)
-                }
+                let dayBlocks = blocks(on: weekday)
                 ForEach(dayBlocks) { block in
-                    blockEditor(block, overlaps: overlappingIDs.contains(block.id))
+                    blockRow(block, overlaps: overlappingIDs.contains(block.id))
                 }
                 .onDelete { offsets in
                     deleteBlocks(weekday: weekday, at: offsets)
                 }
-                Button("Add block") {
-                    blocks.append(Self.defaultBlock(weekday: weekday, blocks: blocks))
+                Button {
+                    let new = Self.defaultBlock(weekday: weekday, blocks: blocks)
+                    blocks.append(new)
+                    openBlockID = new.id
+                } label: {
+                    Label("Add Block", systemImage: "plus")
                 }
             } header: {
                 HStack {
@@ -80,40 +109,64 @@ struct TimetableDayEditor: View {
                     dayMenu(weekday: weekday, label: label)
                 }
             } footer: {
-                Text(daySummary(weekday: weekday))
-                    .foregroundStyle(.secondary)
+                if let summary = daySummary(weekday: weekday) {
+                    Text(summary)
+                }
             }
         }
+    }
+
+    private func blockRow(_ block: TimetableBlockDraft, overlaps: Bool) -> some View {
+        Button {
+            openBlockID = block.id
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(subjectCode(for: block) ?? "Choose subject")
+                        .foregroundStyle(block.subjectID == nil ? Color.red : Color.primary)
+                    Text(rowSubtitle(block, overlaps: overlaps))
+                        .font(.subheadline)
+                        .foregroundStyle(overlaps ? Color.red : Color.secondary)
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func rowSubtitle(_ block: TimetableBlockDraft, overlaps: Bool) -> String {
+        let range = "\(ClassTimeGrid.label(block.startMinutes))–\(ClassTimeGrid.label(block.endMinutes))"
+        if overlaps { return "\(range) · Overlaps another block" }
+        let count = block.expandedStarts().count
+        return "\(range) · \(count) class\(count == 1 ? "" : "es")"
+    }
+
+    private func subjectCode(for block: TimetableBlockDraft) -> String? {
+        guard let id = block.subjectID else { return nil }
+        return subjects.first { $0.persistentModelID == id }?.displayCode
     }
 
     @ViewBuilder
     private func dayMenu(weekday: Int, label: String) -> some View {
         Menu {
-            ForEach(weekdays.filter { $0.0 != weekday }, id: \.0) { target, targetLabel in
+            ForEach(Self.weekdays.filter { $0.0 != weekday }, id: \.0) { target, targetLabel in
                 Button("Copy to \(targetLabel)") {
-                    blocks = TimetablePersistence.copyDayBlocks(
-                        from: weekday,
-                        to: [target],
-                        in: blocks
-                    )
+                    blocks = TimetablePersistence.copyDayBlocks(from: weekday, to: [target], in: blocks)
                 }
             }
             Button("Copy to all other days") {
-                let targets = weekdays.map(\.0).filter { $0 != weekday }
-                blocks = TimetablePersistence.copyDayBlocks(
-                    from: weekday,
-                    to: targets,
-                    in: blocks
-                )
+                let targets = Self.weekdays.map(\.0).filter { $0 != weekday }
+                blocks = TimetablePersistence.copyDayBlocks(from: weekday, to: targets, in: blocks)
             }
             Button("Copy to Mon–Fri") {
                 let targets = [2, 3, 4, 5, 6].filter { $0 != weekday }
                 guard !targets.isEmpty else { return }
-                blocks = TimetablePersistence.copyDayBlocks(
-                    from: weekday,
-                    to: targets,
-                    in: blocks
-                )
+                blocks = TimetablePersistence.copyDayBlocks(from: weekday, to: targets, in: blocks)
             }
             Divider()
             Button("Clear day", role: .destructive) {
@@ -123,153 +176,30 @@ struct TimetableDayEditor: View {
             Image(systemName: "ellipsis.circle")
                 .accessibilityLabel("\(label) actions")
         }
+        .textCase(nil)
     }
 
-    private func daySummary(weekday: Int) -> String {
-        let dayBlocks = bindingBlocks(for: weekday)
-        guard !dayBlocks.isEmpty else { return "No classes" }
-        let count = dayBlocks.reduce(0) { partial, block in
-            partial + block.expandedStarts().count
-        }
-        if count == 0 {
-            return "\(dayBlocks.count) block\(dayBlocks.count == 1 ? "" : "s")"
-        }
-        return "\(count) class\(count == 1 ? "" : "es")"
+    private func daySummary(weekday: Int) -> String? {
+        let dayBlocks = blocks(on: weekday)
+        guard !dayBlocks.isEmpty else { return nil }
+        let count = dayBlocks.reduce(0) { $0 + $1.expandedStarts().count }
+        return "\(count) class\(count == 1 ? "" : "es") on this day"
     }
 
-    @ViewBuilder
-    private func blockEditor(_ block: TimetableBlockDraft, overlaps: Bool) -> some View {
-        let index = blocks.firstIndex(where: { $0.id == block.id })
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("Subject", selection: subjectBinding(for: block.id)) {
-                Text("Select subject").tag(Optional<PersistentIdentifier>.none)
-                ForEach(subjects, id: \.persistentModelID) { subject in
-                    Text(subject.displayCode)
-                        .tag(Optional(subject.persistentModelID))
-                }
-            }
-
-            if let index {
-                let startRange = Self.startTimeRange
-                let endRange = Self.endTimeRange(for: blocks[index])
-                DatePicker(
-                    "Starts",
-                    selection: timeBinding(for: block.id, end: false),
-                    in: startRange,
-                    displayedComponents: .hourAndMinute
-                )
-                .environment(\.locale, ClassTimeFormat.locale)
-                DatePicker(
-                    "Ends",
-                    selection: timeBinding(for: block.id, end: true),
-                    in: endRange,
-                    displayedComponents: .hourAndMinute
-                )
-                .environment(\.locale, ClassTimeFormat.locale)
-            }
-
-            if overlaps {
-                Text("Overlaps another block")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-
-            if let index, !blocks[index].isValid {
-                Text("Pick a subject and an end time after the start. Classes are \(ClassDuration.minutes) minutes each.")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            } else if let index {
-                let count = blocks[index].expandedStarts().count
-                Text("\(count) class\(count == 1 ? "" : "es") · \(ClassDuration.minutes) min each")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func bindingBlocks(for weekday: Int) -> [TimetableBlockDraft] {
+    private func blocks(on weekday: Int) -> [TimetableBlockDraft] {
         blocks
             .filter { $0.weekday == weekday }
             .sorted { $0.startMinutes < $1.startMinutes }
     }
 
     private func deleteBlocks(weekday: Int, at offsets: IndexSet) {
-        let day = bindingBlocks(for: weekday)
+        let day = blocks(on: weekday)
         let ids = offsets.map { day[$0].id }
         blocks.removeAll { ids.contains($0.id) }
     }
 
-    private func subjectBinding(for id: UUID) -> Binding<PersistentIdentifier?> {
-        Binding(
-            get: { blocks.first(where: { $0.id == id })?.subjectID },
-            set: { newValue in
-                guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }
-                blocks[i].subjectID = newValue
-            }
-        )
-    }
-
-    private func timeBinding(for id: UUID, end: Bool) -> Binding<Date> {
-        Binding(
-            get: {
-                guard let block = blocks.first(where: { $0.id == id }) else {
-                    return Self.referenceDate(hour: 9, minute: 0)
-                }
-                if end {
-                    return Self.referenceDate(hour: block.endHour, minute: block.endMinute)
-                }
-                return Self.referenceDate(hour: block.startHour, minute: block.startMinute)
-            },
-            set: { date in
-                guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }
-                let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
-                let hour = min(max(comps.hour ?? 0, ClassDayHours.earliestHour), ClassDayHours.latestHour)
-                let minute = Self.snapToFiveMinutes(comps.minute ?? 0)
-                if end {
-                    let endMinutes = hour * 60 + minute
-                    let capped = min(endMinutes, ClassDayHours.latestHour * 60)
-                    blocks[i].endHour = capped / 60
-                    blocks[i].endMinute = capped % 60
-                } else {
-                    let startMinutes = hour * 60 + minute
-                    let minM = ClassDayHours.earliestHour * 60
-                    let maxStart = ClassDayHours.latestHour * 60 - ClassDuration.minutes
-                    let clamped = min(max(startMinutes, minM), maxStart)
-                    blocks[i].startHour = clamped / 60
-                    blocks[i].startMinute = clamped % 60
-                    if blocks[i].endMinutes <= blocks[i].startMinutes {
-                        let bumped = blocks[i].startMinutes + ClassDuration.minutes
-                        blocks[i].endHour = bumped / 60
-                        blocks[i].endMinute = bumped % 60
-                    }
-                }
-            }
-        )
-    }
-
-    static var startTimeRange: ClosedRange<Date> {
-        let earliest = referenceDate(hour: ClassDayHours.earliestHour, minute: 0)
-        let latestStart = referenceDate(
-            hour: ClassDayHours.latestHour,
-            minute: 0
-        )
-        .addingTimeInterval(TimeInterval(-ClassDuration.minutes * 60))
-        return earliest...latestStart
-    }
-
-    static func endTimeRange(for block: TimetableBlockDraft) -> ClosedRange<Date> {
-        let minimumEnd = block.startMinutes + ClassDuration.minutes
-        let minDate = referenceDate(hour: minimumEnd / 60, minute: minimumEnd % 60)
-        let maxDate = referenceDate(hour: ClassDayHours.latestHour, minute: 0)
-        if minDate <= maxDate {
-            return minDate...maxDate
-        }
-        return maxDate...maxDate
-    }
-
-    static func snapToFiveMinutes(_ minute: Int) -> Int {
-        min(55, max(0, (minute / 5) * 5))
+    static func weekdayName(_ weekday: Int) -> String {
+        weekdays.first { $0.0 == weekday }?.1 ?? "Day"
     }
 
     static func defaultBlock(weekday: Int, blocks: [TimetableBlockDraft]) -> TimetableBlockDraft {
@@ -284,10 +214,7 @@ struct TimetableDayEditor: View {
         } else {
             start = 9 * 60
         }
-        let clampedStart = min(
-            max(start, ClassDayHours.earliestHour * 60),
-            ClassDayHours.latestHour * 60 - ClassDuration.minutes
-        )
+        let clampedStart = min(max(start, ClassTimeGrid.earliest), ClassTimeGrid.latestStart)
         let end = clampedStart + ClassDuration.minutes
         return TimetableBlockDraft(
             weekday: weekday,
@@ -298,33 +225,145 @@ struct TimetableDayEditor: View {
             subjectID: dayBlocks.last?.subjectID
         )
     }
+}
 
-    /// Kept for call-site compatibility; prefer `defaultBlock(weekday:blocks:)`.
-    static func defaultBlock(weekday: Int, after previous: TimetableBlockDraft?) -> TimetableBlockDraft {
-        if let previous {
-            return defaultBlock(
-                weekday: weekday,
-                blocks: [TimetableBlockDraft(
-                    weekday: weekday,
-                    startHour: previous.startHour,
-                    startMinute: previous.startMinute,
-                    endHour: previous.endHour,
-                    endMinute: previous.endMinute,
-                    subjectID: previous.subjectID
-                )]
-            )
-        }
-        return defaultBlock(weekday: weekday, blocks: [])
+/// Pushed editor for one block: native Form rows, 15-minute time menus.
+struct TimetableBlockDetailView: View {
+    let subjects: [Subject]
+    @Binding var blocks: [TimetableBlockDraft]
+    let blockID: UUID
+    @Environment(\.dismiss) private var dismiss
+
+    private var block: TimetableBlockDraft? {
+        blocks.first { $0.id == blockID }
     }
 
-    static func referenceDate(hour: Int, minute: Int) -> Date {
-        var comps = DateComponents()
-        comps.year = 2001
-        comps.month = 1
-        comps.day = 1
-        comps.hour = hour
-        comps.minute = minute
-        return Calendar.current.date(from: comps) ?? Date()
+    var body: some View {
+        Form {
+            if let block {
+                Section {
+                    Picker("Subject", selection: subjectBinding) {
+                        if block.subjectID == nil {
+                            Text("Choose").tag(Optional<PersistentIdentifier>.none)
+                        }
+                        ForEach(subjects, id: \.persistentModelID) { subject in
+                            Text(subject.displayCode).tag(Optional(subject.persistentModelID))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+
+                Section {
+                    Picker("Starts", selection: startBinding) {
+                        ForEach(
+                            ClassTimeGrid.options(
+                                in: ClassTimeGrid.earliest...ClassTimeGrid.latestStart,
+                                including: block.startMinutes
+                            ),
+                            id: \.self
+                        ) { minutes in
+                            Text(ClassTimeGrid.label(minutes)).tag(minutes)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    Picker("Ends", selection: endBinding) {
+                        ForEach(
+                            ClassTimeGrid.options(
+                                in: (block.startMinutes + ClassDuration.minutes)...ClassTimeGrid.latest,
+                                including: block.endMinutes
+                            ),
+                            id: \.self
+                        ) { minutes in
+                            Text(ClassTimeGrid.label(minutes)).tag(minutes)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                } footer: {
+                    Text(footerText(for: block))
+                }
+
+                Section {
+                    Button("Delete Block", role: .destructive) {
+                        blocks.removeAll { $0.id == blockID }
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .navigationTitle(block.map { TimetableDayEditor.weekdayName($0.weekday) } ?? "Block")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: block == nil) { _, missing in
+            if missing { dismiss() }
+        }
+    }
+
+    private func footerText(for block: TimetableBlockDraft) -> String {
+        let span = block.endMinutes - block.startMinutes
+        let count = block.expandedStarts().count
+        var text = "\(count) class\(count == 1 ? "" : "es"), \(ClassDuration.minutes) minutes each."
+        let leftover = span - count * ClassDuration.minutes
+        if leftover > 0 {
+            text += " The last \(leftover) minutes are not a full class and are ignored."
+        }
+        if block.subjectID == nil {
+            text += " Choose a subject."
+        }
+        return text
+    }
+
+    private var subjectBinding: Binding<PersistentIdentifier?> {
+        Binding(
+            get: { block?.subjectID },
+            set: { newValue in
+                guard let i = blocks.firstIndex(where: { $0.id == blockID }) else { return }
+                blocks[i].subjectID = newValue
+            }
+        )
+    }
+
+    private var startBinding: Binding<Int> {
+        Binding(
+            get: { block?.startMinutes ?? 9 * 60 },
+            set: { newStart in
+                guard let i = blocks.firstIndex(where: { $0.id == blockID }) else { return }
+                let old = blocks[i]
+                let duration = max(ClassDuration.minutes, old.endMinutes - old.startMinutes)
+                let start = min(max(newStart, ClassTimeGrid.earliest), ClassTimeGrid.latestStart)
+                let end = min(ClassTimeGrid.latest, max(start + ClassDuration.minutes, start + duration))
+                blocks[i].startHour = start / 60
+                blocks[i].startMinute = start % 60
+                blocks[i].endHour = end / 60
+                blocks[i].endMinute = end % 60
+            }
+        )
+    }
+
+    private var endBinding: Binding<Int> {
+        Binding(
+            get: { block?.endMinutes ?? 10 * 60 },
+            set: { newEnd in
+                guard let i = blocks.firstIndex(where: { $0.id == blockID }) else { return }
+                let end = min(
+                    ClassTimeGrid.latest,
+                    max(blocks[i].startMinutes + ClassDuration.minutes, newEnd)
+                )
+                blocks[i].endHour = end / 60
+                blocks[i].endMinute = end % 60
+            }
+        )
+    }
+}
+
+extension View {
+    /// Pushes the block editor when `openBlockID` is set. Attach once, outside the Form.
+    func timetableBlockEditing(
+        subjects: [Subject],
+        blocks: Binding<[TimetableBlockDraft]>,
+        openBlockID: Binding<UUID?>
+    ) -> some View {
+        navigationDestination(item: openBlockID) { id in
+            TimetableBlockDetailView(subjects: subjects, blocks: blocks, blockID: id)
+        }
     }
 }
 

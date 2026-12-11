@@ -108,11 +108,14 @@ struct TimetablePersistenceTests {
         #expect(fresh.startMinute == 0)
     }
 
-    @Test func snapToFiveMinutes_roundsDown() {
-        #expect(TimetableDayEditor.snapToFiveMinutes(0) == 0)
-        #expect(TimetableDayEditor.snapToFiveMinutes(7) == 5)
-        #expect(TimetableDayEditor.snapToFiveMinutes(44) == 40)
-        #expect(TimetableDayEditor.snapToFiveMinutes(59) == 55)
+    @Test func classTimeGrid_usesFifteenMinuteSteps() {
+        let options = ClassTimeGrid.options(in: 540...600)
+        #expect(options == [540, 555, 570, 585, 600])
+        #expect(ClassTimeGrid.options(in: 540...600, including: 547).contains(547))
+        #expect(ClassTimeGrid.options(in: 540...600, including: 700).contains(700) == false)
+        #expect(ClassTimeGrid.snapUp(541) == 555)
+        #expect(ClassTimeGrid.snapUp(555) == 555)
+        #expect(ClassTimeGrid.label(9 * 60 + 5) == "09:05")
     }
 
     @Test func subjectFormDraft_rejectsDuplicateCode() {

@@ -14,6 +14,7 @@ struct EditTimetableView: View {
     var onDone: () -> Void = {}
 
     @State private var blocks: [TimetableBlockDraft] = []
+    @State private var openBlockID: UUID?
 
     private var subjects: [Subject] {
         semester.subjectList.sorted { $0.displayCode < $1.displayCode }
@@ -26,13 +27,14 @@ struct EditTimetableView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TimetableDayEditor(subjects: subjects, blocks: $blocks)
+                TimetableDayEditor(subjects: subjects, blocks: $blocks, openBlockID: $openBlockID)
                 Section {
                     EmptyView()
                 } footer: {
-                    Text("Each day can have different times. A block like 9:45–13:45 becomes four \(ClassDuration.minutes)-minute classes. Saving rebuilds future generated classes; past marked rows stay.")
+                    Text("Each day can have different times. A block like 09:45–13:45 becomes four \(ClassDuration.minutes)-minute classes. Saving rebuilds future generated classes; past marked rows stay.")
                 }
             }
+            .timetableBlockEditing(subjects: subjects, blocks: $blocks, openBlockID: $openBlockID)
             .navigationTitle("Timetable")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
