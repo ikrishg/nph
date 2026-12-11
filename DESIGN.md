@@ -1,6 +1,6 @@
 ---
 name: NPH
-description: Personal Christite attendance and grades — sparse operate UI on system materials
+description: Personal Christite attendance and claims — sparse Operate UI on system materials
 colors:
   accent: "system accent (AccentColor asset)"
   label: "system label"
@@ -63,27 +63,32 @@ NPH is an **Operate** iOS app: TabView + NavigationStack + List/Form. Brand expr
 
 - **Tint:** single app accent (`AccentColor`) for interactive chrome.
 - **Structure:** `label` / `secondary` / `tertiary` / system backgrounds / separators.
-- **Status:** green Present, red Absent, orange only for unmarked backlog urgency — never decorative.
+- **Standing bands:** big attendance % uses green (&gt;85), orange (&gt;80), yellow (&gt;75), else red.
+- **Marking:** green Present, red Absent/rejected claim; orange for unmarked backlog urgency.
+- **Claims on absences:** extracurricular yellow tint, medical blue, CPCG pink; rejected stays red.
 - **Don't:** invent brand hex palettes, purple gradients, or glassmorphism.
 
 ## Typography
 
 - System text styles everywhere possible (`largeTitle` … `caption`).
 - Hero aggregate % may use rounded SF with **Dynamic Type** (avoid fixed 48pt).
+- Times display 24-hour via `ClassTimeFormat` (en_GB).
 - No custom display faces for chrome; handbook voice is plain, not editorial.
 
 ## Layout
 
 - Three tabs: Today, Subjects, Claims.
-- Today: hero aggregate standing, then day’s classes, then quiet utilities (unmarked, no-classes).
-- Subject detail: Attendance standing → Grades (so-far/official + assessments) → Classes push link.
-- Onboarding: wizard steps in sheets/stacks — semester → subjects → Mon–Sat grid.
-- Prefer grouped `List`/`Form`; no card stacks or dashboard widgets.
+- **Today:** large aggregate standing card (List section), eligibility/minimum line when applicable, then “Day, date” heading, then today’s classes. Day navigation bar (previous day left; Sundays skipped). No settings on this screen.
+- **Subjects:** semester menu; subject **card-style rows** (grouped List sections) showing course code, standing %, claim breakdown lines, expected hours; sort lowest standing first.
+- **Subject detail:** attendance standing block → navigation link to **Classes** (not a long inline class list).
+- **Claims:** segmented status filter, newest-first rows; continuous claims grouped by event name.
+- Onboarding: wizard steps — semester → subjects → Mon–Sat timetable grid (per-day start/end blocks expanded into 60-minute hours; real timetables may start at :45).
+- Prefer grouped `List`/`Form`. Card-like sections are fine where the product uses inset/grouped rows (Today aggregate, subject list); avoid web-style dashboard widget stacks.
 
 ## Elevation & Depth
 
 - System navigation bars, sheets, and lists only.
-- No custom shadows, floating cards, or layered glass.
+- No custom shadows, floating glass, or decorative layering beyond standard grouped list backgrounds.
 
 ## Shapes
 
@@ -93,7 +98,8 @@ NPH is an **Operate** iOS app: TabView + NavigationStack + List/Form. Brand expr
 ## Components
 
 - **AttendanceStatusControl:** Menu + swipe; keep VoiceOver labels.
-- **Timetable grid:** Mon–Sat × hour rows; cell menus assign subject; min 44×44 pt targets.
+- **AttendanceBreakdownLines:** big standing mode (credited on Today; with-submitted/planned on subject cards); subsidiary lines for submitted, planned, without-claims.
+- **Timetable grid:** Mon–Sat × hour rows; per-weekday hour sets; cell menus assign subject; min 44×44 pt targets.
 - **Empty states:** short `ContentUnavailableView` copy — one line, no gesture tutorials.
 - **Sheets:** Cancel / Done or Add; swipe-to-dismiss unless data loss.
 
@@ -101,13 +107,13 @@ NPH is an **Operate** iOS app: TabView + NavigationStack + List/Form. Brand expr
 
 **Do**
 
-- Lead with aggregate % then mark actions.
-- Keep grades as percentages + assessment rows only.
-- Use handbook footers only on setup/settings, not Today.
+- Lead Today with aggregate % then mark actions.
+- Keep subject detail focused on attendance standing and a Classes link.
+- Use handbook-aligned footers on setup flows, not on Today.
 
 **Don't**
 
-- Show 40–90% grade ladders, best/worst essays, or coaching empty states.
+- Surface grades, CIA/ESE marks, assessment lists, or grade ladders.
 - Teach swipe/long-press in empty copy.
-- Port web patterns (custom tab bars, hover, card dashboards).
+- Port web patterns (custom tab bars, hover, multi-column dashboards).
 - Mix non–SF Symbol icon sets.

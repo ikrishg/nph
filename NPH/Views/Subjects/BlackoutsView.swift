@@ -10,13 +10,18 @@ struct BlackoutsView: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var semester: Semester
 
-    @State private var showAdd = false
+    @State private var showForm = false
+    @State private var editingBlackout: Blackout?
     @State private var rangeStart = Date()
     @State private var rangeEnd = Date()
     @State private var note = ""
 
     private var sortedBlackouts: [Blackout] {
         semester.blackoutList.sorted { $0.startDate < $1.startDate }
+    }
+
+    private var formTitle: String {
+        editingBlackout == nil ? "Add Blackout" : "Edit Blackout"
     }
 
     var body: some View {
@@ -27,12 +32,17 @@ struct BlackoutsView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(sortedBlackouts) { blackout in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(blackout.note.isEmpty ? "Blackout" : blackout.note)
-                                .font(.headline)
-                            Text(rangeLabel(blackout))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        Button {
+                            beginEditing(blackout)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(blackout.note.isEmpty ? "Blackout" : blackout.note)
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text(rangeLabel(blackout))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
@@ -42,6 +52,7 @@ struct BlackoutsView: View {
                             }
                         }
                         .contextMenu {
+                            Button("Edit") { beginEditing(blackout) }
                             Button("Cancel blackout", role: .destructive) {
                                 cancel(blackout)
                             }
@@ -54,33 +65,46 @@ struct BlackoutsView: View {
                     }
                 }
             } footer: {
-                Text("Holidays and exam weeks skip generation. Swipe or use Cancel to remove a blackout; classes refill from the timetable.")
+                Text("Date ranges skip timetable generation. Cancel or edit to change coverage; unmarked generated classes adjust on save.")
             }
         }
         .navigationTitle("Blackouts")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add", systemImage: "plus") { showAdd = true }
+                Button("Add", systemImage: "plus") { beginAdd() }
             }
         }
-        .sheet(isPresented: $showAdd) {
+        .sheet(isPresented: $showForm) {
             NavigationStack {
                 Form {
                     DatePicker("Starts", selection: $rangeStart, displayedComponents: .date)
-                    DatePicker("Ends", selection: $rangeEnd, displayedComponents: .date)
+                    DatePicker(
+                        "Ends",
+                        selection: $rangeEnd,
+                        in: rangeStart...,
+                        displayedComponents: .date
+                    )
                     TextField("Note", text: $note)
                 }
-                .navigationTitle("Add Blackout")
+                .navigationTitle(formTitle)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { showAdd = false }
+                        Button("Cancel") { closeForm() }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Add") { addBlackout() }
+                        Button(editingBlackout == nil ? "Add" : "Save") { saveForm() }
                             .disabled(
                                 rangeEnd < rangeStart
                                     || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             )
+                    }
+                }
+                .onAppear {
+                    resetFormIfAdding()
+                }
+                .onChange(of: rangeStart) { _, newStart in
+                    if rangeEnd < newStart {
+                        rangeEnd = newStart
                     }
                 }
             }
@@ -96,35 +120,110 @@ struct BlackoutsView: View {
         return "\(start) – \(end)"
     }
 
-    private func cancel(_ blackout: Blackout) {
-        modelContext.delete(blackout)
-        try? modelContext.save()
-        ClassGenerator.regenerateAfterBlackoutChange(semester: semester, in: modelContext)
-        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-        NotificationScheduler.shared.reschedule(classes: all)
+    private func beginAdd() {
+        editingBlackout = nil
+        let today = Calendar.current.startOfDay(for: Date())
+        rangeStart = today
+        rangeEnd = today
+        note = ""
+        showForm = true
     }
 
-    private func addBlackout() {
+    private func beginEditing(_ blackout: Blackout) {
+        editingBlackout = blackout
+        rangeStart = blackout.startDate
+        rangeEnd = blackout.endDate
+        note = blackout.note
+        showForm = true
+    }
+
+    private func closeForm() {
+        showForm = false
+        editingBlackout = nil
+    }
+
+    private func resetFormIfAdding() {
+        guard editingBlackout == nil else { return }
+        let today = Calendar.current.startOfDay(for: Date())
+        rangeStart = today
+        rangeEnd = today
+        note = ""
+    }
+
+    private func cancel(_ blackout: Blackout) {
+        modelContext.delete(blackout)
+        ModelContextSave.save(modelContext, operation: "BlackoutsView.cancel")
+        ClassGenerator.regenerateAfterBlackoutChange(semester: semester, in: modelContext)
+        rescheduleNotifications()
+    }
+
+    private func saveForm() {
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: rangeStart)
         let end = calendar.startOfDay(for: rangeEnd)
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let blackout = Blackout(
-            startDate: start,
-            endDate: end,
-            note: trimmed,
-            semester: semester
-        )
-        modelContext.insert(blackout)
-        _ = ClassGenerator.deleteUnmarkedGenerated(
-            in: semester,
-            from: start,
-            to: end,
-            in: modelContext
-        )
-        try? modelContext.save()
-        note = ""
-        showAdd = false
+
+        if let editingBlackout {
+            let oldStart = calendar.startOfDay(for: editingBlackout.startDate)
+            let oldEnd = calendar.startOfDay(for: editingBlackout.endDate)
+            editingBlackout.startDate = start
+            editingBlackout.endDate = end
+            editingBlackout.note = trimmed
+            deleteUnmarkedOnNewlyCoveredDays(
+                oldStart: oldStart,
+                oldEnd: oldEnd,
+                newStart: start,
+                newEnd: end
+            )
+        } else {
+            let blackout = Blackout(
+                startDate: start,
+                endDate: end,
+                note: trimmed,
+                semester: semester
+            )
+            modelContext.insert(blackout)
+            _ = ClassGenerator.deleteUnmarkedGenerated(
+                in: semester,
+                from: start,
+                to: end,
+                in: modelContext
+            )
+        }
+
+        ModelContextSave.save(modelContext, operation: "BlackoutsView.save")
+        ClassGenerator.regenerateAfterBlackoutChange(semester: semester, in: modelContext)
+        rescheduleNotifications()
+        closeForm()
+    }
+
+    private func deleteUnmarkedOnNewlyCoveredDays(
+        oldStart: Date,
+        oldEnd: Date,
+        newStart: Date,
+        newEnd: Date
+    ) {
+        let calendar = Calendar.current
+        var day = newStart
+        while day <= newEnd {
+            let coveredBefore = day >= oldStart && day <= oldEnd
+            if !coveredBefore {
+                _ = ClassGenerator.deleteUnmarkedGenerated(
+                    in: semester,
+                    from: day,
+                    to: day,
+                    in: modelContext,
+                    calendar: calendar
+                )
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+    }
+
+    private func rescheduleNotifications() {
+        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
+        NotificationScheduler.shared.reschedule(classes: all)
     }
 }

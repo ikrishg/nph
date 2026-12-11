@@ -7,7 +7,25 @@
 //
 
 import Foundation
+import OSLog
 import SwiftData
+
+enum ModelContextSave {
+    private static let log = Logger(subsystem: "com.krishg.NPH", category: "SwiftData")
+
+    @discardableResult
+    static func save(_ context: ModelContext, operation: String = #function) -> Bool {
+        do {
+            try context.save()
+            return true
+        } catch {
+            log.error(
+                "SwiftData save failed (\(operation, privacy: .public)): \(error.localizedDescription, privacy: .public)"
+            )
+            return false
+        }
+    }
+}
 
 enum DuplicateCleanup {
     /// Deletes duplicate ClassInstance rows for the same (subject persistentModelID, start).
@@ -33,6 +51,6 @@ enum DuplicateCleanup {
             }
         }
 
-        try? context.save()
+        ModelContextSave.save(context, operation: "dedupeClassInstances")
     }
 }

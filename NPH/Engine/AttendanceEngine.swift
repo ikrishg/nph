@@ -10,11 +10,12 @@ import Foundation
 
 // MARK: - Medical band constants
 
-/// TODO: Confirm MEDICAL_BAND_* values and scope against the department handbook.
+/// TODO: Confirm `medicalBandLower`/`medicalBandUpper` and `medicalBandScope` against the Christite handbook —
+/// credited/submitted/planned MEDICAL absences count only when base standing is strictly between these values.
 enum AttendanceConstants {
     static let medicalBandLower = 75.0
     static let medicalBandUpper = 85.0
-    /// Flip to `.aggregate` if medical is evaluated on semester standing.
+    /// Flip to `.aggregate` if medical is evaluated on semester standing instead of per subject.
     static let medicalBandScope: BandScope = .perSubject
 }
 
@@ -105,6 +106,19 @@ struct SubjectAttendanceResult: Equatable, Sendable {
     /// True when one more absence drops below the standing minimum.
     var isOnTheEdge: Bool
 
+    /// Hours left to conduct before reaching `expectedHours`.
+    var remainingHours: Int
+    /// Standing if every remaining hour is attended: `(N + rem) / (T + rem)`.
+    var bestPossibleFraction: Double?
+    /// Whether `classesNeededToReachMinimum` can still be met within `remainingHours`.
+    var minimumReachable: Bool
+    /// Medical claims (any non-rejected status) excluded because standing is outside 75–85%.
+    var medicalExcludedCount: Int
+    /// Skips before `N/(T+x)` drops below the binding standing threshold (capped).
+    var consistentSkipsRemaining: Int
+    /// Threshold percent used for standing / skip / needed (subject min or without-claims floor).
+    var standingThresholdPercent: Double?
+
     /// Numerator for the subject's standing message (without-claims or planned).
     var standingPresentCount: Int {
         tracksWithoutClaimsMinimum ? presentCount : presentWithPlannedCount
@@ -139,6 +153,12 @@ struct AggregateAttendanceResult: Equatable, Sendable {
     var binding: BindingConstraint?
     var classesOfSlack: Int?
     var bindingThreshold: Double?
+    /// Sum of per-subject `remainingHours`.
+    var remainingHours: Int
+    var bestPossibleFraction: Double?
+    var medicalExcludedCount: Int
+    /// Skips before aggregate `N/(T+x)` drops below `aggregateMinPercent` (capped).
+    var consistentSkipsRemaining: Int
 }
 
 // MARK: - Engine
@@ -162,6 +182,8 @@ enum AttendanceEngine {
             $0.status == .unmarked && $0.start <= now
         }.count
 
+        let remainingHours = max(0, subject.expectedHours - total)
+
         guard total > 0 else {
             return SubjectAttendanceResult(
                 hasData: false,
@@ -180,7 +202,13 @@ enum AttendanceEngine {
                 tracksWithoutClaimsMinimum: subject.minPercentWithoutClaims != nil,
                 skipBudget: nil,
                 classesNeededToReachMinimum: nil,
-                isOnTheEdge: false
+                isOnTheEdge: false,
+                remainingHours: remainingHours,
+                bestPossibleFraction: nil,
+                minimumReachable: true,
+                medicalExcludedCount: 0,
+                consistentSkipsRemaining: 0,
+                standingThresholdPercent: nil
             )
         }
 
@@ -295,6 +323,36 @@ enum AttendanceEngine {
         let afterMiss = Double(standingNumerator) / Double(total + 1) * 100.0
         let isOnTheEdge = standingPercent >= standingThreshold && afterMiss < standingThreshold
 
+        let medicalExcludedCount = medicalApplies
+            ? 0
+            : (creditedMedical + submittedMedical + plannedMedical)
+
+        let conductedRemaining = max(0, subject.expectedHours - total)
+        let bestPossibleFraction: Double?
+        if conductedRemaining > 0 {
+            bestPossibleFraction = Double(standingNumerator + conductedRemaining)
+                / Double(total + conductedRemaining)
+        } else {
+            bestPossibleFraction = Double(standingNumerator) / Double(total)
+        }
+
+        let minimumReachable: Bool
+        if let needed = classesNeeded, needed > 0, needed != Int.max {
+            minimumReachable = needed <= conductedRemaining
+                && (bestPossibleFraction.map { $0 * 100.0 >= standingThreshold } ?? false)
+        } else {
+            minimumReachable = true
+        }
+
+        let expectedBudgetCap = max(0, bindingBudget.remaining)
+        let consistentSkips = maxConsistentSkips(
+            standingPresent: standingNumerator,
+            total: total,
+            minPercent: standingThreshold,
+            expectedHoursBudget: expectedBudgetCap,
+            remainingHours: conductedRemaining
+        )
+
         return SubjectAttendanceResult(
             hasData: true,
             presentCount: presentCount,
@@ -312,7 +370,13 @@ enum AttendanceEngine {
             tracksWithoutClaimsMinimum: tracksWithoutClaims,
             skipBudget: bindingBudget,
             classesNeededToReachMinimum: classesNeeded,
-            isOnTheEdge: isOnTheEdge
+            isOnTheEdge: isOnTheEdge,
+            remainingHours: conductedRemaining,
+            bestPossibleFraction: bestPossibleFraction,
+            minimumReachable: minimumReachable,
+            medicalExcludedCount: medicalExcludedCount,
+            consistentSkipsRemaining: consistentSkips,
+            standingThresholdPercent: standingThreshold
         )
     }
 
@@ -379,6 +443,7 @@ enum AttendanceEngine {
         let unmarked = results.reduce(0) { $0 + $1.unmarkedInPastCount }
 
         guard total > 0 else {
+            let remainingSum = results.reduce(0) { $0 + $1.remainingHours }
             return AggregateAttendanceResult(
                 hasData: false,
                 presentCount: 0,
@@ -395,7 +460,11 @@ enum AttendanceEngine {
                 subjectResults: results,
                 binding: nil,
                 classesOfSlack: nil,
-                bindingThreshold: nil
+                bindingThreshold: nil,
+                remainingHours: remainingSum,
+                bestPossibleFraction: nil,
+                medicalExcludedCount: 0,
+                consistentSkipsRemaining: 0
             )
         }
 
@@ -425,6 +494,24 @@ enum AttendanceEngine {
             binding = semesterBudget
         }
 
+        let remainingHours = results.reduce(0) { $0 + $1.remainingHours }
+        let medicalExcluded = results.reduce(0) { $0 + $1.medicalExcludedCount }
+        let standingPresent = present + credited
+        let bestPossibleFraction: Double?
+        if remainingHours > 0 {
+            bestPossibleFraction = Double(standingPresent + remainingHours)
+                / Double(total + remainingHours)
+        } else {
+            bestPossibleFraction = attendance
+        }
+        let consistentSkips = maxConsistentSkips(
+            standingPresent: standingPresent,
+            total: total,
+            minPercent: aggregateMinPercent,
+            expectedHoursBudget: max(0, binding.remaining),
+            remainingHours: remainingHours
+        )
+
         return AggregateAttendanceResult(
             hasData: true,
             presentCount: present,
@@ -441,7 +528,11 @@ enum AttendanceEngine {
             subjectResults: results,
             binding: binding.binding,
             classesOfSlack: binding.remaining,
-            bindingThreshold: binding.bindingThreshold
+            bindingThreshold: binding.bindingThreshold,
+            remainingHours: remainingHours,
+            bestPossibleFraction: bestPossibleFraction,
+            medicalExcludedCount: medicalExcluded,
+            consistentSkipsRemaining: consistentSkips
         )
     }
 
@@ -501,5 +592,100 @@ enum AttendanceEngine {
     static func displayPercent(_ fraction: Double, decimals: Int = 1) -> Double {
         let factor = pow(10.0, Double(decimals))
         return floor(fraction * 100.0 * factor) / factor
+    }
+
+    /// Max skips while `N/(T+x)` stays at or above `minPercent`, capped by budget and remaining hours.
+    static func maxConsistentSkips(
+        standingPresent: Int,
+        total: Int,
+        minPercent: Double,
+        expectedHoursBudget: Int,
+        remainingHours: Int
+    ) -> Int {
+        guard total > 0, minPercent > 0, minPercent < 100 else { return 0 }
+        let m = minPercent / 100.0
+        let raw = Double(standingPresent) / m - Double(total)
+        var x = max(0, Int(floor(raw + 1e-12)))
+        x = min(x, expectedHoursBudget, remainingHours)
+        return x
+    }
+
+    // MARK: ESE eligibility (Today aggregate)
+
+    struct ESEEligibilityText: Equatable, Sendable {
+        var primary: String
+        var medicalSecondary: String?
+    }
+
+    /// Factual ESE line(s) for the Today aggregate (present+credited standing).
+    static func eseEligibilityText(
+        aggregate: AggregateAttendanceResult,
+        minPercent: Double
+    ) -> ESEEligibilityText? {
+        guard aggregate.hasData else { return nil }
+        let standingPresent = aggregate.presentCount + aggregate.creditedAbsenceCount
+        let total = aggregate.total
+        let standingPercent = (aggregate.attendance ?? 0) * 100.0
+        let remaining = aggregate.remainingHours
+        let best = aggregate.bestPossibleFraction
+
+        let medicalSecondary: String?
+        if aggregate.medicalExcludedCount > 0 {
+            let n = aggregate.medicalExcludedCount
+            medicalSecondary = medicalExcludedText(count: n)
+        } else {
+            medicalSecondary = nil
+        }
+
+        if standingPercent < minPercent {
+            let needed = classesNeededToReach(
+                presentPlusCredited: standingPresent,
+                total: total,
+                minPercent: minPercent
+            )
+            let reachable = needed <= remaining
+                && needed != Int.max
+                && (best.map { $0 * 100.0 >= minPercent } ?? false)
+            if !reachable {
+                let bestDisplay = formatDisplayPercent(best ?? 0)
+                return ESEEligibilityText(
+                    primary: "ESE \(Int(minPercent))%: can't reach - best possible \(bestDisplay)%",
+                    medicalSecondary: medicalSecondary
+                )
+            }
+            return ESEEligibilityText(
+                primary: "ESE \(Int(minPercent))%: attend \(needed) more to reach it",
+                medicalSecondary: medicalSecondary
+            )
+        }
+
+        let skips = aggregate.consistentSkipsRemaining
+        return ESEEligibilityText(
+            primary: "ESE \(Int(minPercent))%: can miss \(skips) more",
+            medicalSecondary: medicalSecondary
+        )
+    }
+
+    static func medicalExcludedText(count: Int) -> String {
+        let lower = Int(AttendanceConstants.medicalBandLower)
+        let upper = Int(AttendanceConstants.medicalBandUpper)
+        return "\(count) medical claim\(count == 1 ? "" : "s") not counted: outside \(lower)-\(upper)%."
+    }
+
+    static func formatDisplayPercent(_ fraction: Double) -> String {
+        String(format: "%.1f", displayPercent(fraction))
+    }
+
+    /// Accessibility-oriented band description for a standing fraction.
+    static func standingBandAccessibilityLabel(fraction: Double, minimumPercent: Double?) -> String {
+        let displayed = formatDisplayPercent(fraction)
+        let percent = fraction * 100.0
+        if let minimumPercent, percent < minimumPercent {
+            return "\(displayed) percent, below \(Int(minimumPercent)) percent minimum"
+        }
+        if percent > 85 { return "\(displayed) percent, above 85 percent" }
+        if percent > 80 { return "\(displayed) percent, above 80 percent" }
+        if percent > 75 { return "\(displayed) percent, above 75 percent" }
+        return "\(displayed) percent, below 75 percent"
     }
 }

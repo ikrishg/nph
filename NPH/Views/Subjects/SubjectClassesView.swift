@@ -12,54 +12,105 @@ struct SubjectClassesView: View {
     var onChanged: () -> Void = {}
 
     @State private var claimTarget: ClassInstance?
+    @State private var showStandingSheet = false
+    @State private var unmarkedOnly = false
+
+    private var calendar: Calendar { .current }
+
+    private var standingCounts: (present: Int, total: Int) {
+        StandingHoursSummary.counts(for: subject)
+    }
+
+    private var regularClasses: [ClassInstance] {
+        subject.classList
+            .filter { $0.origin != .summary }
+            .filter { !unmarkedOnly || $0.status == .unmarked }
+            .sorted { $0.start > $1.start }
+    }
+
+    private var classesByMonth: [(month: Date, instances: [ClassInstance])] {
+        let grouped = Dictionary(grouping: regularClasses) { instance in
+            calendar.date(from: calendar.dateComponents([.year, .month], from: instance.start))!
+        }
+        return grouped.keys.sorted(by: >).map { month in
+            (month, grouped[month]!.sorted { $0.start > $1.start })
+        }
+    }
 
     var body: some View {
         List {
-            if subject.classList.isEmpty {
-                Text("No classes")
+            if standingCounts.total > 0 {
+                Section {
+                    Button {
+                        showStandingSheet = true
+                    } label: {
+                        HStack {
+                            Text("Standing hours: \(standingCounts.present)/\(standingCounts.total) present")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                }
+            }
+
+            if regularClasses.isEmpty {
+                Text(unmarkedOnly ? "No unmarked classes" : "No classes")
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(subject.classList.sorted { $0.start > $1.start }) { instance in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            if instance.origin == .summary {
-                                Text(instance.status == .present ? "Standing · Present" : "Standing · Absent")
-                                Text("No time slot")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                Text(
-                                    instance.start,
-                                    format: .dateTime.weekday().month().day().hour(.defaultDigits(amPM: .omitted)).minute()
-                                )
-                                .environment(\.locale, Locale(identifier: "en_GB"))
-                                Text(instance.origin == .manual ? "Manual" : "Timetable")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
+                ForEach(classesByMonth, id: \.month) { section in
+                    Section {
+                        ForEach(section.instances) { instance in
+                            classRow(instance: instance)
                         }
-                        Spacer()
-                        AttendanceStatusControl(instance: instance, onChanged: onChanged)
+                    } header: {
+                        Text(section.month.formatted(.dateTime.month(.wide).year()))
                     }
-                    .attendanceSwipe(
-                        instance: instance,
-                        onClaim: { claimTarget = instance },
-                        onDelete: {
-                            modelContext.delete(instance)
-                            try? modelContext.save()
-                            let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-                            NotificationScheduler.shared.reschedule(classes: all)
-                            onChanged()
-                        },
-                        onChanged: onChanged
-                    )
                 }
             }
         }
         .navigationTitle("Classes")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Toggle("Unmarked only", isOn: $unmarkedOnly)
+                    .labelsHidden()
+                    .accessibilityLabel("Unmarked only")
+            }
+        }
         .sheet(item: $claimTarget) { instance in
             FileClaimView(instance: instance)
                 .onDisappear { onChanged() }
         }
+        .sheet(isPresented: $showStandingSheet) {
+            StandingHoursSheet(subject: subject, onDone: onChanged)
+        }
+    }
+
+    @ViewBuilder
+    private func classRow(instance: ClassInstance) -> some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text(ClassTimeFormat.dayAndTime(instance.start))
+                Text(instance.origin == .manual ? "Manual" : "Timetable")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            AttendanceStatusControl(instance: instance, onChanged: onChanged)
+        }
+        .attendanceSwipe(
+            instance: instance,
+            onClaim: { claimTarget = instance },
+            onDelete: {
+                modelContext.delete(instance)
+                try? modelContext.save()
+                let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
+                NotificationScheduler.shared.reschedule(classes: all)
+                onChanged()
+            },
+            onChanged: onChanged
+        )
     }
 }

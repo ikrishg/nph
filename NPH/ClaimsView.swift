@@ -21,6 +21,10 @@ struct ClaimGroup: Identifiable {
     var starts: [Date] {
         claims.compactMap(\.classInstance?.start).sorted()
     }
+
+    var instances: [ClassInstance] {
+        claims.compactMap(\.classInstance)
+    }
 }
 
 struct ClaimsView: View {
@@ -33,7 +37,8 @@ struct ClaimsView: View {
     @State private var showCreateSemester = false
     @State private var attention: [ClaimGroup] = []
     @State private var recent: [ClaimGroup] = []
-    @State private var editingInstance: ClassInstance?
+    @State private var editingInstances: [ClassInstance]?
+    @State private var groupPendingDelete: ClaimGroup?
 
     private let attentionDays = 5
 
@@ -51,6 +56,14 @@ struct ClaimsView: View {
         return allClaims.filter { claim in
             claim.classInstance?.subject?.semester?.persistentModelID == semesterID
         }
+    }
+
+    private var isFilterEmpty: Bool {
+        filter != nil && attention.isEmpty && recent.isEmpty && !semesterClaims.isEmpty
+    }
+
+    private var hasNoClaimsAtAll: Bool {
+        semesterClaims.isEmpty
     }
 
     var body: some View {
@@ -81,12 +94,35 @@ struct ClaimsView: View {
                     }
                 }
             }
+            .sheet(isPresented: editingSheetPresented) {
+                if let instances = editingInstances {
+                    Group {
+                        if instances.count == 1, let only = instances.first {
+                            FileClaimView(instance: only)
+                        } else {
+                            FileClaimView(instances: instances)
+                        }
+                    }
+                    .onDisappear { refresh() }
+                }
+            }
             .sheet(isPresented: $showCreateSemester) {
                 OnboardingWizardView()
             }
-            .sheet(item: $editingInstance) { instance in
-                FileClaimView(instance: instance)
-                    .onDisappear { refresh() }
+            .confirmationDialog(
+                deleteDialogTitle,
+                isPresented: deleteDialogPresented,
+                titleVisibility: .visible
+            ) {
+                if let group = groupPendingDelete {
+                    Button("Remove \(group.claims.count) claims", role: .destructive) {
+                        delete(group)
+                        groupPendingDelete = nil
+                    }
+                }
+                Button("Cancel", role: .cancel) {
+                    groupPendingDelete = nil
+                }
             }
             .onAppear {
                 syncSemesterSelection()
@@ -100,6 +136,27 @@ struct ClaimsView: View {
             }
             .onChange(of: filter) { _, _ in refresh() }
         }
+    }
+
+    private var editingSheetPresented: Binding<Bool> {
+        Binding(
+            get: { editingInstances != nil },
+            set: { if !$0 { editingInstances = nil } }
+        )
+    }
+
+    private var deleteDialogPresented: Binding<Bool> {
+        Binding(
+            get: { groupPendingDelete != nil },
+            set: { if !$0 { groupPendingDelete = nil } }
+        )
+    }
+
+    private var deleteDialogTitle: String {
+        if let group = groupPendingDelete {
+            return "Remove \(group.claims.count) claims?"
+        }
+        return "Remove claims?"
     }
 
     @ViewBuilder
@@ -120,7 +177,21 @@ struct ClaimsView: View {
             .pickerStyle(.segmented)
             .padding()
 
-            if attention.isEmpty && recent.isEmpty {
+            if hasNoClaimsAtAll {
+                ContentUnavailableView(
+                    "No Claims",
+                    systemImage: "paperclip",
+                    description: Text("File a claim from a class on Today.")
+                )
+            } else if isFilterEmpty, let filter {
+                ContentUnavailableView {
+                    Label("No \(filter.displayName) claims", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("No claims match this filter.")
+                } actions: {
+                    Button("Show all") { self.filter = nil }
+                }
+            } else if attention.isEmpty && recent.isEmpty {
                 ContentUnavailableView(
                     "No Claims",
                     systemImage: "paperclip",
@@ -131,14 +202,14 @@ struct ClaimsView: View {
                     if !attention.isEmpty {
                         Section {
                             ForEach(attention) { group in
-                                claimGroupButton(group)
+                                claimGroupRow(group)
                             }
                         } header: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Needs attention")
                                     .font(.headline)
                                     .foregroundStyle(.primary)
-                                Text("Following claims need to be submitted urgently:")
+                                Text("Planned more than 5 days ago")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
@@ -150,7 +221,7 @@ struct ClaimsView: View {
                     if !recent.isEmpty {
                         Section {
                             ForEach(recent) { group in
-                                claimGroupButton(group)
+                                claimGroupRow(group)
                             }
                         } header: {
                             if !attention.isEmpty {
@@ -163,23 +234,68 @@ struct ClaimsView: View {
         }
     }
 
-    private func claimGroupButton(_ group: ClaimGroup) -> some View {
+    private func claimGroupRow(_ group: ClaimGroup) -> some View {
         Button {
-            if let instance = group.primary.classInstance {
-                editingInstance = instance
-            }
+            let instances = group.instances
+            guard !instances.isEmpty else { return }
+            editingInstances = instances
         } label: {
             ClaimGroupRow(group: group)
         }
         .buttonStyle(.plain)
         .listRowBackground(ClaimDisplayColor.forStatus(group.status).opacity(0.12))
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+        .contextMenu {
+            statusContextMenu(for: group)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if let next = leadingSwipeStatus(for: group.status) {
+                Button {
+                    setStatus(group, to: next)
+                } label: {
+                    Label(next.displayName, systemImage: "arrow.right.circle")
+                }
+                .tint(ClaimDisplayColor.forStatus(next))
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
-                delete(group)
+                groupPendingDelete = group
             } label: {
                 Label("Delete", systemImage: "trash")
             }
         }
+    }
+
+    @ViewBuilder
+    private func statusContextMenu(for group: ClaimGroup) -> some View {
+        if group.status == .planned {
+            Button("Mark submitted") { setStatus(group, to: .submitted) }
+        }
+        if group.status == .submitted {
+            Button("Mark credited") { setStatus(group, to: .credited) }
+        }
+        if group.status != .rejected {
+            Button("Mark rejected", role: .destructive) { setStatus(group, to: .rejected) }
+        }
+        if group.status == .rejected {
+            Button("Mark planned") { setStatus(group, to: .planned) }
+        }
+    }
+
+    private func leadingSwipeStatus(for status: ClaimStatus) -> ClaimStatus? {
+        switch status {
+        case .planned: return .submitted
+        case .submitted: return .credited
+        case .credited, .rejected: return nil
+        }
+    }
+
+    private func setStatus(_ group: ClaimGroup, to newStatus: ClaimStatus) {
+        for claim in group.claims {
+            claim.status = newStatus
+        }
+        try? modelContext.save()
+        refresh()
     }
 
     private func count(for status: ClaimStatus?) -> Int {
@@ -214,29 +330,54 @@ struct ClaimsView: View {
         }
     }
 
+    // MARK: - Grouping & event names
+
+    static func normalizedEventName(_ note: String) -> String {
+        note.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+            .map { String($0).lowercased() }
+            .joined(separator: " ")
+    }
+
+    static func recentEventNames(from claims: [Claim], limit: Int = 5) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        let sorted = claims.sorted {
+            ($0.classInstance?.start ?? $0.filedOn ?? .distantPast)
+                > ($1.classInstance?.start ?? $1.filedOn ?? .distantPast)
+        }
+        for claim in sorted {
+            let display = claim.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !display.isEmpty else { continue }
+            let key = normalizedEventName(display)
+            guard seen.insert(key).inserted else { continue }
+            result.append(display)
+            if result.count >= limit { break }
+        }
+        return result
+    }
+
     /// Merge claims that share event name + status + type and sit within 24h of each other.
     static func groupedContinuousClaims(_ claims: [Claim]) -> [ClaimGroup] {
         let sorted = claims.sorted {
             ($0.classInstance?.start ?? .distantPast) > ($1.classInstance?.start ?? .distantPast)
         }
-        // Build ascending for continuity checks, then reverse groups for newest-first UI.
         let ascending = sorted.reversed()
         var runs: [[Claim]] = []
         for claim in ascending {
-            let event = claim.note.trimmingCharacters(in: .whitespacesAndNewlines)
-            if event.isEmpty || runs.isEmpty {
+            let eventKey = normalizedEventName(claim.note)
+            if eventKey.isEmpty || runs.isEmpty {
                 runs.append([claim])
                 continue
             }
             var lastRun = runs[runs.count - 1]
             let last = lastRun[lastRun.count - 1]
-            let lastEvent = last.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lastEventKey = normalizedEventName(last.note)
             let lastEnd = last.classInstance?.end ?? last.classInstance?.start ?? .distantPast
             let nextStart = claim.classInstance?.start ?? .distantFuture
-            let continuous = lastEvent == event
+            let continuous = lastEventKey == eventKey
                 && last.status == claim.status
                 && last.type == claim.type
-                && !lastEvent.isEmpty
                 && nextStart.timeIntervalSince(lastEnd) <= 24 * 60 * 60
             if continuous {
                 lastRun.append(claim)
@@ -274,7 +415,7 @@ struct ClaimGroupRow: View {
                 Spacer()
                 Text(group.status.displayName)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ClaimDisplayColor.forStatus(group.status))
+                    .foregroundStyle(ClaimDisplayColor.textColor(for: group.status))
             }
             Text(group.type.displayName)
                 .font(.subheadline)
@@ -287,7 +428,6 @@ struct ClaimGroupRow: View {
                 Text(range)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .environment(\.locale, Locale(identifier: "en_GB"))
             }
             if group.claims.count > 1 {
                 Text("\(group.claims.count) hours")
@@ -313,26 +453,19 @@ struct ClaimGroupRow: View {
     }
 
     private var dateRangeLine: String? {
-        let starts = group.starts
+        let instances = group.claims.compactMap(\.classInstance)
+        let starts = instances.map(\.start).sorted()
         guard let first = starts.first else { return nil }
-        let formatter = Date.FormatStyle()
-            .weekday()
-            .month()
-            .day()
-            .hour(.defaultDigits(amPM: .omitted))
-            .minute()
-            .locale(Locale(identifier: "en_GB"))
-        if starts.count == 1, let only = starts.first {
-            return only.formatted(formatter)
+        if starts.count == 1, let only = instances.first {
+            return ClassTimeFormat.dayAndTime(only.start)
         }
-        guard let last = starts.last else { return first.formatted(formatter) }
-        if Calendar.current.isDate(first, inSameDayAs: last) {
-            let day = first.formatted(.dateTime.weekday().month().day().locale(Locale(identifier: "en_GB")))
-            let t0 = first.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
-            let t1 = last.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
-            return "\(day) \(t0)–\(t1)"
+        guard let lastStart = starts.last else { return ClassTimeFormat.dayAndTime(first) }
+        let lastEnd = instances.map(\.end).max() ?? lastStart
+        if Calendar.current.isDate(first, inSameDayAs: lastStart) {
+            let day = ClassTimeFormat.day(first)
+            return "\(day) \(ClassTimeFormat.range(start: first, end: lastEnd))"
         }
-        return "\(first.formatted(formatter)) – \(last.formatted(formatter))"
+        return "\(ClassTimeFormat.dayAndTime(first)) – \(ClassTimeFormat.dayAndTime(lastStart))"
     }
 }
 

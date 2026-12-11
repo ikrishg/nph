@@ -52,6 +52,35 @@ final class SemesterSelectionTests: XCTestCase {
         XCTAssertNil(SemesterSelectionLogic.preferredNumber(fromStored: 1, among: [sem2]))
     }
 
+    func testDisambiguateDuplicateNumbersPrefersContainingToday() {
+        let duplicateA = candidate(
+            number: 1,
+            start: DateComponents(year: 2025, month: 1, day: 1),
+            end: DateComponents(year: 2025, month: 6, day: 30)
+        )
+        let duplicateB = candidate(
+            number: 1,
+            start: DateComponents(year: 2025, month: 7, day: 1),
+            end: DateComponents(year: 2025, month: 12, day: 31)
+        )
+        let now = calendar.date(from: DateComponents(year: 2025, month: 8, day: 1))!
+
+        let resolved = SemesterSelectionLogic.resolve(
+            from: [duplicateA, duplicateB],
+            now: now,
+            preferredNumber: 1
+        )
+        XCTAssertEqual(resolved?.startDate, duplicateB.startDate)
+    }
+
+    func testNextSemesterDefaultsIncrement() {
+        let sem1 = candidate(number: 1, start: DateComponents(year: 2025, month: 1, day: 1), end: DateComponents(year: 2025, month: 6, day: 30))
+        let sem3 = candidate(number: 3, start: DateComponents(year: 2025, month: 7, day: 1), end: DateComponents(year: 2025, month: 12, day: 31))
+        let defaults = SemesterSelectionLogic.nextSemesterNumberDefaults(among: [sem1, sem3])
+        XCTAssertEqual(defaults.number, 4)
+        XCTAssertEqual(defaults.name, "Sem 4")
+    }
+
     func testDataIsolationUsesDistinctSemesterNumbers() {
         let sem1 = candidate(number: 1, start: DateComponents(year: 2024, month: 1, day: 1), end: DateComponents(year: 2024, month: 6, day: 30))
         let sem2 = candidate(number: 2, start: DateComponents(year: 2024, month: 7, day: 1), end: DateComponents(year: 2024, month: 12, day: 31))

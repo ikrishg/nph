@@ -13,6 +13,23 @@ enum SemesterSelection {
         semesters.map { $0.selectionCandidate }
     }
 
+    private static func semester(
+        matching candidate: SemesterSelectionCandidate,
+        in semesters: [Semester],
+        now: Date = .now
+    ) -> Semester? {
+        let matches = semesters.filter { $0.selectionCandidate == candidate }
+        if let exact = matches.first { return exact }
+        let byNumber = semesters.filter { $0.number == candidate.number }
+        guard let disambiguated = SemesterSelectionLogic.disambiguate(
+            byNumber.map(\.selectionCandidate),
+            now: now
+        ) else {
+            return semesters.first { $0.number == candidate.number }
+        }
+        return semesters.first { $0.selectionCandidate == disambiguated }
+    }
+
     /// Default: semester containing today, else highest number. Returns nil if none.
     static func resolve(from semesters: [Semester], now: Date = .now, preferredNumber: Int?) -> Semester? {
         let resolved = SemesterSelectionLogic.resolve(
@@ -21,7 +38,7 @@ enum SemesterSelection {
             preferredNumber: preferredNumber
         )
         guard let resolved else { return nil }
-        return semesters.first { $0.number == resolved.number }
+        return semester(matching: resolved, in: semesters, now: now)
     }
 
     static func resolveStored(
@@ -51,7 +68,7 @@ enum SemesterSelection {
             storedNumber = reconciled
         }
         guard let resolvedCandidate else { return nil }
-        return semesters.first { $0.number == resolvedCandidate.number }
+        return semester(matching: resolvedCandidate, in: semesters, now: now)
     }
 
     /// Calendar semester for a day (used when jumping the date picker, not for toolbar selection).
@@ -66,7 +83,7 @@ enum SemesterSelection {
             calendar: calendar
         )
         guard let match else { return nil }
-        return semesters.first { $0.number == match.number }
+        return semester(matching: match, in: semesters)
     }
 }
 

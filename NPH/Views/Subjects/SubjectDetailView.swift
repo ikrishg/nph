@@ -8,6 +8,7 @@ import SwiftData
 
 struct SubjectDetailView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     @Bindable var subject: Subject
 
     @State private var attendance: SubjectAttendanceResult?
@@ -16,15 +17,11 @@ struct SubjectDetailView: View {
     @State private var showBlackouts = false
     @State private var showEdit = false
     @State private var showEditSemester = false
-    @State private var newClassStart = Date()
-    @State private var newClassPeriods = 1
+    @State private var showStandingSheet = false
+    @State private var confirmDeleteSubject = false
 
     private var tracksWithout: Bool {
         subject.minPercentWithoutClaims != nil
-    }
-
-    private var maxNewClassPeriods: Int {
-        ClassDayHours.maxPeriods(from: newClassStart)
     }
 
     var body: some View {
@@ -48,14 +45,6 @@ struct SubjectDetailView: View {
             }
 
             Section {
-                Text(subject.displayCode)
-                    .font(.title3.weight(.semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                    .listRowBackground(Color.clear)
-            }
-
-            Section {
                 NavigationLink {
                     SubjectClassesView(subject: subject, onChanged: { refresh() })
                 } label: {
@@ -72,6 +61,9 @@ struct SubjectDetailView: View {
                         Button("Edit timetable", systemImage: "calendar") {
                             showEditTimetable = true
                         }
+                        Button("Standing hours", systemImage: "clock.arrow.circlepath") {
+                            showStandingSheet = true
+                        }
                         Button("Edit semester", systemImage: "calendar.badge.clock") {
                             showEditSemester = true
                         }
@@ -80,6 +72,10 @@ struct SubjectDetailView: View {
                         }
                     }
                     Button("Edit subject", systemImage: "pencil") { showEdit = true }
+                    Divider()
+                    Button("Delete subject", systemImage: "trash", role: .destructive) {
+                        confirmDeleteSubject = true
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -87,7 +83,16 @@ struct SubjectDetailView: View {
             }
         }
         .onAppear { refresh() }
-        .sheet(isPresented: $showAddClass) { addClassSheet }
+        .sheet(isPresented: $showAddClass) {
+            AddClassSheet(
+                subjects: [subject],
+                allowsDateSelection: true,
+                onDone: { refresh() }
+            )
+        }
+        .sheet(isPresented: $showStandingSheet) {
+            StandingHoursSheet(subject: subject, onDone: { refresh() })
+        }
         .sheet(isPresented: $showEditTimetable) {
             if let semester = subject.semester {
                 EditTimetableView(semester: semester) { refresh() }
@@ -113,72 +118,30 @@ struct SubjectDetailView: View {
         .sheet(isPresented: $showEdit) {
             EditSubjectView(subject: subject, onDone: { refresh() })
         }
+        .confirmationDialog(
+            "Delete subject?",
+            isPresented: $confirmDeleteSubject,
+            titleVisibility: .visible
+        ) {
+            Button("Delete subject", role: .destructive) {
+                deleteSubject()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Removes this subject, its classes, claims, and timetable slots.")
+        }
     }
 
-    private var addClassSheet: some View {
-        NavigationStack {
-            Form {
-                DatePicker(
-                    "Start",
-                    selection: $newClassStart,
-                    displayedComponents: [.date, .hourAndMinute]
-                )
-                .environment(\.locale, Locale(identifier: "en_GB"))
-                Stepper(
-                    "Periods: \(newClassPeriods)",
-                    value: $newClassPeriods,
-                    in: 1...max(1, maxNewClassPeriods)
-                )
-                Text(
-                    newClassPeriods == 1
-                        ? "One \(ClassDuration.minutes)-minute class."
-                        : "\(newClassPeriods) separate \(ClassDuration.minutes)-minute blocks back to back."
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                Text("Classes run between 06:00 and 18:00.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .navigationTitle("Add Class")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showAddClass = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        let start = ClassDayHours.clampClassStart(newClassStart)
-                        _ = ClassGenerator.addManualPeriods(
-                            for: subject,
-                            start: start,
-                            periodCount: newClassPeriods,
-                            in: modelContext
-                        )
-                        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-                        NotificationScheduler.shared.reschedule(classes: all)
-                        showAddClass = false
-                        refresh()
-                    }
-                }
-            }
-            .onAppear {
-                let last = subject.classList
-                    .filter { $0.origin != .summary }
-                    .sorted { $0.start < $1.start }
-                    .last
-                if let last {
-                    newClassStart = ClassDayHours.clampClassStart(last.end)
-                } else {
-                    newClassStart = ClassDayHours.clampClassStart(.now)
-                }
-                newClassPeriods = 1
-            }
-            .onChange(of: newClassStart) { _, value in
-                let clamped = ClassDayHours.clampClassStart(value)
-                if clamped != value { newClassStart = clamped }
-                newClassPeriods = min(newClassPeriods, max(1, ClassDayHours.maxPeriods(from: clamped)))
-            }
+    private func deleteSubject() {
+        // TimetableSlot.subject is .nullify, so slots must be deleted explicitly.
+        for slot in subject.timetableSlotList {
+            modelContext.delete(slot)
         }
+        modelContext.delete(subject)
+        ModelContextSave.save(modelContext, operation: "SubjectDetailView.deleteSubject")
+        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
+        NotificationScheduler.shared.reschedule(classes: all)
+        dismiss()
     }
 
     private func refresh() {
@@ -197,56 +160,24 @@ struct EditSubjectView: View {
     let subject: Subject
     var onDone: () -> Void
 
-    @State private var code = ""
-    @State private var minWithClaims: Double = 75
-    @State private var hasWithoutClaims = false
-    @State private var minWithoutClaims: Double = 85
-    @State private var expectedHoursText = ""
-    @State private var hasCourseDates = false
-    @State private var courseStart = Date()
-    @State private var courseEnd = Date()
+    @State private var draft = SubjectFormDraft()
+
+    private var existingCodes: [String] {
+        (subject.semester?.subjectList ?? []).map(\.displayCode)
+    }
+
+    private var canSave: Bool {
+        draft.isValid(existingCodes: existingCodes, editingCode: subject.displayCode)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Subject") {
-                    TextField("Course code", text: $code)
-                    LabeledContent("Expected hours") {
-                        TextField("Hours", text: $expectedHoursText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
-                Section {
-                    Stepper(
-                        "Minimum with claims: \(Int(minWithClaims))%",
-                        value: $minWithClaims,
-                        in: 50...100
-                    )
-                    Toggle("Also track stricter no-claim minimum", isOn: $hasWithoutClaims)
-                    if hasWithoutClaims {
-                        Stepper(
-                            "Minimum without claims: \(Int(minWithoutClaims))%",
-                            value: $minWithoutClaims,
-                            in: 50...100
-                        )
-                    }
-                } header: {
-                    Text("Attendance floor")
-                } footer: {
-                    Text("Usually ~75% per subject with claims. Without-claims floors show that standing first.")
-                }
-                Section {
-                    Toggle("Course has its own dates", isOn: $hasCourseDates)
-                    if hasCourseDates {
-                        DatePicker("Starts", selection: $courseStart, displayedComponents: .date)
-                        DatePicker("Ends", selection: $courseEnd, displayedComponents: .date)
-                    }
-                } header: {
-                    Text("Course dates")
-                } footer: {
-                    Text("When set, timetable fill only creates classes inside this window.")
-                }
+                SubjectFormFields(
+                    draft: $draft,
+                    existingCodes: existingCodes,
+                    editingCode: subject.displayCode
+                )
             }
             .navigationTitle("Edit Subject")
             .toolbar {
@@ -254,49 +185,40 @@ struct EditSubjectView: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let calendar = Calendar.current
-                        subject.code = trimmed
-                        subject.name = trimmed
-                        subject.credits = 0
-                        subject.minPercentWithClaims = minWithClaims
-                        subject.minPercentWithoutClaims = hasWithoutClaims ? minWithoutClaims : nil
-                        if let hours = Int(expectedHoursText), hours >= 0 {
-                            subject.expectedHours = hours
-                        }
-                        if hasCourseDates {
-                            subject.firstClassDate = calendar.startOfDay(for: courseStart)
-                            subject.lastClassDate = calendar.startOfDay(for: courseEnd)
-                        } else {
-                            subject.firstClassDate = nil
-                            subject.lastClassDate = nil
-                        }
-                        try? modelContext.save()
-                        onDone()
-                        dismiss()
-                    }
-                    .disabled(
-                        code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            || (hasCourseDates && courseEnd < courseStart)
-                    )
+                    Button("Done") { save() }
+                        .disabled(!canSave)
                 }
             }
-            .onAppear {
-                code = subject.displayCode
-                minWithClaims = subject.minPercentWithClaims
-                hasWithoutClaims = subject.minPercentWithoutClaims != nil
-                minWithoutClaims = subject.minPercentWithoutClaims ?? 85
-                expectedHoursText = "\(subject.expectedHours)"
-                hasCourseDates = subject.firstClassDate != nil || subject.lastClassDate != nil
-                courseStart = subject.firstClassDate
-                    ?? subject.semester?.startDate
-                    ?? .now
-                courseEnd = subject.lastClassDate
-                    ?? subject.semester?.classGenerationEndDate
-                    ?? .now
-            }
+            .onAppear(perform: load)
         }
+    }
+
+    private func load() {
+        draft.code = subject.displayCode
+        draft.expectedHoursText = "\(subject.expectedHours)"
+        draft.minWithClaims = subject.minPercentWithClaims
+        draft.hasWithoutClaims = subject.minPercentWithoutClaims != nil
+        draft.minWithoutClaims = subject.minPercentWithoutClaims ?? 85
+        draft.hasCourseDates = subject.firstClassDate != nil || subject.lastClassDate != nil
+        draft.courseStart = subject.firstClassDate ?? subject.semester?.startDate ?? .now
+        draft.courseEnd = subject.lastClassDate ?? subject.semester?.classGenerationEndDate ?? .now
+    }
+
+    private func save() {
+        guard canSave else { return }
+        let trimmed = draft.code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let calendar = Calendar.current
+        subject.code = trimmed
+        subject.name = trimmed
+        subject.credits = 0
+        subject.minPercentWithClaims = draft.minWithClaims
+        subject.minPercentWithoutClaims = draft.hasWithoutClaims ? draft.minWithoutClaims : nil
+        subject.expectedHours = draft.expectedHours
+        subject.firstClassDate = draft.hasCourseDates ? calendar.startOfDay(for: draft.courseStart) : nil
+        subject.lastClassDate = draft.hasCourseDates ? calendar.startOfDay(for: draft.courseEnd) : nil
+        try? modelContext.save()
+        onDone()
+        dismiss()
     }
 }
 

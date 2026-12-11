@@ -6,4 +6,4 @@
 import Testing
 @testable import NPH
 
-// Engine tests live in AttendanceEngineTests.swift and GradeEngineTests.swift.
+// Engine tests live in AttendanceEngineTests.swift.

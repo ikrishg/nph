@@ -50,22 +50,21 @@ struct EditTimetableView: View {
     }
 
     private func save() {
-        if regenerateFuture {
-            for subject in semester.subjectList {
-                _ = ClassGenerator.deleteFutureGenerated(for: subject, in: modelContext)
-            }
-        }
         TimetablePersistence.replaceSlots(
             semester: semester,
             blocks: blocks,
             subjects: subjects,
             in: modelContext
         )
-        _ = ClassGenerator.generateFromTimetable(
-            semester: semester,
-            filter: .futureOnly,
-            in: modelContext
-        )
+        if regenerateFuture {
+            _ = ClassGenerator.reconcileFuture(semester: semester, in: modelContext)
+        } else {
+            _ = ClassGenerator.generateFromTimetable(
+                semester: semester,
+                filter: .futureOnly,
+                in: modelContext
+            )
+        }
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
         onDone()

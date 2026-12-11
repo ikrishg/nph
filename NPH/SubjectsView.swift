@@ -8,7 +8,6 @@ import SwiftData
 
 struct SubjectsView: View {
     @Query(sort: \Semester.number) private var semesters: [Semester]
-    @Query private var allClasses: [ClassInstance]
 
     @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
     @State private var showCreateSemester = false
@@ -25,11 +24,18 @@ struct SubjectsView: View {
         _ = SemesterSelection.syncStoredNumber(&selectedSemesterNumber, semesters: semesters)
     }
 
-    private var classStatusSignature: String {
-        allClasses
-            .map { "\($0.persistentModelID)|\($0.status.rawValue)|\($0.claim?.status.rawValue ?? "-")" }
-            .sorted()
-            .joined(separator: ";")
+    private func classChangeToken(for semester: Semester) -> Int {
+        var hasher = Hasher()
+        hasher.combine(semester.persistentModelID)
+        for subject in semester.subjectList {
+            hasher.combine(subject.persistentModelID)
+            for cls in subject.classList {
+                hasher.combine(cls.status.rawValue)
+                hasher.combine(cls.claim?.status.rawValue ?? "")
+                hasher.combine(cls.claim?.type.rawValue ?? "")
+            }
+        }
+        return hasher.finalize()
     }
 
     var body: some View {
@@ -113,8 +119,7 @@ struct SubjectsView: View {
                 if !isShowing { refresh() }
             }
             .onChange(of: selectedSemester?.subjectList.count ?? 0) { _, _ in refresh() }
-            .onChange(of: allClasses.count) { _, _ in refresh() }
-            .onChange(of: classStatusSignature) { _, _ in refresh() }
+            .onChange(of: selectedSemester.map { classChangeToken(for: $0) } ?? 0) { _, _ in refresh() }
         }
     }
 
@@ -175,6 +180,8 @@ struct SubjectAttendanceCard: View {
     let subject: Subject
     let attendance: SubjectAttendanceResult
 
+    @ScaledMetric(relativeTo: .largeTitle) private var bigPercentSize: CGFloat = 34
+
     private var tracksWithout: Bool {
         subject.minPercentWithoutClaims != nil
     }
@@ -190,7 +197,7 @@ struct SubjectAttendanceCard: View {
                     .font(.headline)
                     .foregroundStyle(.primary)
                 Spacer(minLength: 8)
-                Text("Expected Hours: \(subject.expectedHours)")
+                Text("Expected hours: \(subject.expectedHours)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -199,20 +206,29 @@ struct SubjectAttendanceCard: View {
             if attendance.hasData, let big = bigFraction {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(String(format: "%.1f%%", AttendanceEngine.displayPercent(big)))
-                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .font(.system(size: bigPercentSize, weight: .semibold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(AttendanceStandingColor.forFraction(big))
-                    Text("(\(attendance.presentWithPlannedCount)/\(attendance.total))")
-                        .font(.title3.weight(.medium))
-                        .fontDesign(.rounded)
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AttendanceStandingColor.textColor(forFraction: big))
+                        .accessibilityLabel(
+                            AttendanceEngine.standingBandAccessibilityLabel(
+                                fraction: big,
+                                minimumPercent: attendance.standingThresholdPercent
+                            )
+                        )
+                    subjectFractionLabel
                 }
 
                 if !tracksWithout {
                     VStack(alignment: .leading, spacing: 4) {
                         if let submitted = attendance.withSubmitted {
-                            Text("Submitted Claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(submitted)))")
+                            Text(
+                                "Submitted claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(submitted)))"
+                            )
+                        }
+                        if let planned = attendance.withPlanned {
+                            Text(
+                                "Planned claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(planned)))"
+                            )
                         }
                         if let without = attendance.withoutClaims {
                             Text("Without claims: \(String(format: "%.1f%%", AttendanceEngine.displayPercent(without)))")
@@ -226,7 +242,8 @@ struct SubjectAttendanceCard: View {
                 SubjectMissMessage(attendance: attendance)
             } else {
                 Text("—")
-                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .font(.largeTitle.weight(.semibold))
+                    .fontDesign(.rounded)
                     .foregroundStyle(.secondary)
                 Text("No marked classes yet")
                     .font(.subheadline)
@@ -236,6 +253,33 @@ struct SubjectAttendanceCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var subjectFractionLabel: some View {
+        let present = attendance.presentWithPlannedCount
+        let conducted = attendance.total
+        let full = "(\(present)/\(conducted) incl. planned)"
+        let compact = "(\(present)/\(conducted))"
+        ViewThatFits(in: .horizontal) {
+            Text(full)
+                .font(.title3.weight(.medium))
+                .fontDesign(.rounded)
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(compact)
+                    .font(.title3.weight(.medium))
+                    .fontDesign(.rounded)
+                    .monospacedDigit()
+                Text("incl. planned")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(present) of \(conducted) hours including planned claims")
     }
 }
 

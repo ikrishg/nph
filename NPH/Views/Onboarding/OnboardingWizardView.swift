@@ -13,6 +13,7 @@ struct OnboardingWizardView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
+    @Query(sort: \Semester.number) private var existingSemesters: [Semester]
 
     enum Step: Int {
         case semester = 0
@@ -31,6 +32,8 @@ struct OnboardingWizardView: View {
     @State private var endDate = SemesterDateDefaults.semesterEnd(from: Date())
     @State private var aggregateMin: Double = 85
     @State private var semester: Semester?
+    @State private var previousSelectedSemesterNumber = 0
+    @State private var confirmDiscard = false
 
     // Subjects draft before/while creating
     @State private var draftSubjects: [DraftSubject] = []
@@ -45,6 +48,34 @@ struct OnboardingWizardView: View {
 
     private var filledBlockCount: Int {
         TimetablePersistence.filledBlockCount(blocks)
+    }
+
+    private var numberConflict: Bool {
+        existingSemesters.contains { other in
+            if let semester, other.persistentModelID == semester.persistentModelID {
+                return false
+            }
+            return other.number == number
+        }
+    }
+
+    private var hasStandingEntry: Bool {
+        standingRows.contains { row in
+            !row.presentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !row.totalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private var standingInputValid: Bool {
+        for row in standingRows {
+            let totalText = row.totalText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let presentText = row.presentText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if totalText.isEmpty, presentText.isEmpty { continue }
+            guard let total = Int(totalText), total > 0 else { return false }
+            let present = Int(presentText) ?? 0
+            guard present >= 0, present <= total else { return false }
+        }
+        return true
     }
 
     var body: some View {
@@ -64,12 +95,26 @@ struct OnboardingWizardView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if step != .semester {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Back") { goBack() }
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { handleCancel() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     primaryToolbarButton
                 }
+            }
+            .interactiveDismissDisabled(semester != nil)
+            .confirmationDialog(
+                "Discard this semester?",
+                isPresented: $confirmDiscard,
+                titleVisibility: .visible
+            ) {
+                Button("Discard", role: .destructive) { discardWizardSemester() }
+                Button("Keep editing", role: .cancel) {}
             }
             .sheet(isPresented: $showAddSubject) {
                 if let semester {
@@ -81,6 +126,15 @@ struct OnboardingWizardView: View {
                             )
                         )
                     }
+                }
+            }
+            .onAppear {
+                previousSelectedSemesterNumber = selectedSemesterNumber
+                applyDefaultSemesterIdentity()
+            }
+            .onChange(of: existingSemesters.count) { _, _ in
+                if semester == nil {
+                    applyDefaultSemesterIdentity()
                 }
             }
         }
@@ -104,6 +158,7 @@ struct OnboardingWizardView: View {
                     name.trimmingCharacters(in: .whitespaces).isEmpty
                         || instructionEndDate < startDate
                         || endDate < instructionEndDate
+                        || numberConflict
                 )
         case .subjects:
             Button("Next: Timetable") { step = .timetable }
@@ -113,6 +168,7 @@ struct OnboardingWizardView: View {
                 .disabled(filledBlockCount == 0)
         case .standing:
             Button("Finish") { finish() }
+                .disabled(!standingInputValid)
         }
     }
 
@@ -124,6 +180,11 @@ struct OnboardingWizardView: View {
                         .multilineTextAlignment(.trailing)
                 }
                 Stepper("Semester number: \(number)", value: $number, in: 1...20)
+            } footer: {
+                if numberConflict {
+                    Text("Semester number \(number) is already used.")
+                        .foregroundStyle(.red)
+                }
             }
             Section {
                 DatePicker("Starts", selection: $startDate, displayedComponents: .date)
@@ -187,8 +248,13 @@ struct OnboardingWizardView: View {
         Form {
             Section {
                 Toggle("Backfill past classes from timetable", isOn: $backfillFromTimetable)
+                    .disabled(hasStandingEntry)
             } footer: {
-                Text("Off by default. Turn on only if you want every past timetable hour as a row to mark. Otherwise only future classes are created.")
+                if hasStandingEntry {
+                    Text("Clear standing hours below to backfill from the timetable.")
+                } else {
+                    Text("Off by default. On creates past timetable rows to mark. Mutually exclusive with standing hours.")
+                }
             }
 
             Section {
@@ -202,6 +268,7 @@ struct OnboardingWizardView: View {
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.trailing)
                                     .frame(width: 64)
+                                    .disabled(backfillFromTimetable)
                             }
                         }
                         HStack {
@@ -210,7 +277,13 @@ struct OnboardingWizardView: View {
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.trailing)
                                     .frame(width: 64)
+                                    .disabled(backfillFromTimetable)
                             }
+                        }
+                        if let message = rowValidationMessage(row) {
+                            Text(message)
+                                .font(.caption)
+                                .foregroundStyle(.red)
                         }
                     }
                     .padding(.vertical, 4)
@@ -218,13 +291,92 @@ struct OnboardingWizardView: View {
             } header: {
                 Text("Or enter standing so far")
             } footer: {
-                Text("Skip day-by-day entry: set present / total hours per subject. Creates standing blocks with no time slots. Leave blank to start from zero and mark going forward.")
+                if backfillFromTimetable {
+                    Text("Turn off backfill to enter present / total standing hours per subject.")
+                } else {
+                    Text("Standing blocks have no time slots. Leave blank to start from zero.")
+                }
+            }
+        }
+        .onChange(of: rowPresentOrTotalChanges) { _, _ in
+            if hasStandingEntry {
+                backfillFromTimetable = false
             }
         }
     }
 
+    private var rowPresentOrTotalChanges: String {
+        standingRows.map { "\($0.presentText)|\($0.totalText)" }.joined(separator: ";")
+    }
+
+    private func rowValidationMessage(_ row: SubjectStandingDraft) -> String? {
+        let totalText = row.totalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let presentText = row.presentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if totalText.isEmpty, presentText.isEmpty { return nil }
+        guard let total = Int(totalText), total > 0 else {
+            return "Total must be a positive number."
+        }
+        let present = Int(presentText) ?? 0
+        if present < 0 { return "Present cannot be negative." }
+        if present > total { return "Present cannot exceed total." }
+        return nil
+    }
+
+    private func applyDefaultSemesterIdentity() {
+        let candidates = existingSemesters.map(\.selectionCandidate)
+        let defaults = SemesterSelectionLogic.nextSemesterNumberDefaults(among: candidates)
+        number = defaults.number
+        name = defaults.name
+    }
+
+    private func goBack() {
+        switch step {
+        case .semester:
+            break
+        case .subjects:
+            step = .semester
+        case .timetable:
+            step = .subjects
+        case .standing:
+            step = .timetable
+        }
+    }
+
+    private func handleCancel() {
+        guard semester != nil else {
+            dismiss()
+            return
+        }
+        if draftSubjects.isEmpty {
+            discardWizardSemester()
+        } else {
+            confirmDiscard = true
+        }
+    }
+
+    private func discardWizardSemester() {
+        if let semester {
+            modelContext.delete(semester)
+            ModelContextSave.save(modelContext, operation: "OnboardingWizardView.discard")
+        }
+        selectedSemesterNumber = previousSelectedSemesterNumber
+        dismiss()
+    }
+
     private func createSemesterAndAdvance() {
         let calendar = Calendar.current
+        if let existing = semester {
+            existing.name = name.trimmingCharacters(in: .whitespaces)
+            existing.number = number
+            existing.startDate = calendar.startOfDay(for: startDate)
+            existing.endDate = calendar.startOfDay(for: endDate)
+            existing.instructionEndDate = calendar.startOfDay(for: instructionEndDate)
+            existing.aggregateMinPercent = aggregateMin
+            ModelContextSave.save(modelContext, operation: "OnboardingWizardView.updateSemester")
+            selectedSemesterNumber = number
+            step = .subjects
+            return
+        }
         let created = Semester(
             name: name.trimmingCharacters(in: .whitespaces),
             number: number,
@@ -234,7 +386,7 @@ struct OnboardingWizardView: View {
             aggregateMinPercent: aggregateMin
         )
         modelContext.insert(created)
-        try? modelContext.save()
+        ModelContextSave.save(modelContext, operation: "OnboardingWizardView.createSemester")
         selectedSemesterNumber = number
         semester = created
         step = .subjects
@@ -263,7 +415,7 @@ struct OnboardingWizardView: View {
             }
         }
         draftSubjects.remove(atOffsets: offsets)
-        try? modelContext.save()
+        ModelContextSave.save(modelContext, operation: "OnboardingWizardView.deleteSubject")
     }
 
     private func finish() {
@@ -276,13 +428,12 @@ struct OnboardingWizardView: View {
             in: modelContext
         )
 
-        // Future classes always; past timetable rows only if opted in.
         _ = ClassGenerator.generateFromTimetable(
             semester: semester,
             filter: .futureOnly,
             in: modelContext
         )
-        if backfillFromTimetable {
+        if backfillFromTimetable, !hasStandingEntry {
             _ = ClassGenerator.generateFromTimetable(
                 semester: semester,
                 filter: .pastOnly,
@@ -291,24 +442,27 @@ struct OnboardingWizardView: View {
         }
 
         let anchor = semester.startDate
-        for row in standingRows {
-            guard let subject = subjects.first(where: { $0.persistentModelID == row.id }) else { continue }
-            guard let total = Int(row.totalText.trimmingCharacters(in: .whitespacesAndNewlines)),
-                  total > 0
-            else { continue }
-            let present = Int(row.presentText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-            _ = ClassGenerator.addSummaryStanding(
-                for: subject,
-                presentHours: present,
-                totalHours: total,
-                anchorDay: anchor,
-                in: modelContext
-            )
+        if !backfillFromTimetable {
+            for row in standingRows {
+                guard let subject = subjects.first(where: { $0.persistentModelID == row.id }) else { continue }
+                guard let total = Int(row.totalText.trimmingCharacters(in: .whitespacesAndNewlines)),
+                      total > 0
+                else { continue }
+                let present = Int(row.presentText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+                _ = ClassGenerator.addSummaryStanding(
+                    for: subject,
+                    presentHours: present,
+                    totalHours: total,
+                    anchorDay: anchor,
+                    in: modelContext
+                )
+            }
         }
 
-        try? modelContext.save()
+        ModelContextSave.save(modelContext, operation: "OnboardingWizardView.finish")
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
+        NotificationScheduler.shared.requestAuthorizationIfNeeded()
         dismiss()
     }
 }
@@ -331,44 +485,20 @@ private struct WizardAddSubjectSheet: View {
     let semester: Semester
     var onCreated: (Subject) -> Void
 
-    @State private var code = ""
-    @State private var expectedHoursText = "60"
-    @State private var minWithClaims: Double = 75
-    @State private var hasCourseDates = false
-    @State private var courseStart = Date()
-    @State private var courseEnd = Date()
+    @State private var draft = SubjectFormDraft()
 
-    private var expectedHours: Int {
-        max(0, Int(expectedHoursText) ?? 60)
+    private var existingCodes: [String] {
+        semester.subjectList.map(\.displayCode)
+    }
+
+    private var canSave: Bool {
+        draft.isValid(existingCodes: existingCodes)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Course code", text: $code)
-                    LabeledContent("Expected hours") {
-                        TextField("Hours", text: $expectedHoursText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    Stepper(
-                        "Minimum with claims: \(Int(minWithClaims))%",
-                        value: $minWithClaims,
-                        in: 50...100
-                    )
-                } footer: {
-                    Text("Without-claims minimum stays off. Place this subject on the timetable next. Past standing is optional after the timetable.")
-                }
-                Section {
-                    Toggle("Course has its own dates", isOn: $hasCourseDates)
-                    if hasCourseDates {
-                        DatePicker("Starts", selection: $courseStart, displayedComponents: .date)
-                        DatePicker("Ends", selection: $courseEnd, displayedComponents: .date)
-                    }
-                } header: {
-                    Text("Course dates")
-                }
+                SubjectFormFields(draft: $draft, existingCodes: existingCodes)
             }
             .navigationTitle("Add Subject")
             .toolbar {
@@ -377,21 +507,19 @@ private struct WizardAddSubjectSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { save() }
-                        .disabled(
-                            code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                || (hasCourseDates && courseEnd < courseStart)
-                        )
+                        .disabled(!canSave)
                 }
             }
             .onAppear {
-                courseStart = semester.startDate
-                courseEnd = semester.classGenerationEndDate
+                draft.courseStart = semester.startDate
+                draft.courseEnd = semester.classGenerationEndDate
             }
         }
     }
 
     private func save() {
-        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSave else { return }
+        let trimmed = draft.code.trimmingCharacters(in: .whitespacesAndNewlines)
         let calendar = Calendar.current
         let subject = Subject(
             name: trimmed,
@@ -399,15 +527,15 @@ private struct WizardAddSubjectSheet: View {
             credits: 0,
             gradingType: .notGraded,
             countsTowardCGPA: false,
-            minPercentWithClaims: minWithClaims,
-            minPercentWithoutClaims: nil,
-            expectedHours: expectedHours,
-            firstClassDate: hasCourseDates ? calendar.startOfDay(for: courseStart) : nil,
-            lastClassDate: hasCourseDates ? calendar.startOfDay(for: courseEnd) : nil,
+            minPercentWithClaims: draft.minWithClaims,
+            minPercentWithoutClaims: draft.hasWithoutClaims ? draft.minWithoutClaims : nil,
+            expectedHours: draft.expectedHours,
+            firstClassDate: draft.hasCourseDates ? calendar.startOfDay(for: draft.courseStart) : nil,
+            lastClassDate: draft.hasCourseDates ? calendar.startOfDay(for: draft.courseEnd) : nil,
             semester: semester
         )
         modelContext.insert(subject)
-        try? modelContext.save()
+        ModelContextSave.save(modelContext, operation: "WizardAddSubjectSheet.save")
         onCreated(subject)
         dismiss()
     }

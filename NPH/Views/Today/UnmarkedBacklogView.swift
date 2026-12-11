@@ -17,8 +17,16 @@ struct UnmarkedBacklogView: View {
     @State private var showBulkClaim = false
     @State private var confirmBulkDelete = false
     @State private var refreshTick = 0
+    @State private var confirmClaimRemoval = false
+    @State private var pendingMarkInstance: ClassInstance?
+    @State private var pendingMarkStatus: AttendanceStatus?
+    @State private var confirmBulkClaimRemoval = false
+    @State private var pendingBulkStatus: AttendanceStatus?
+    @State private var bulkClaimsRemovalCount = 0
 
-    private var unmarked: [ClassInstance] {
+    private var calendar: Calendar { .current }
+
+    private func fetchUnmarked() -> [ClassInstance] {
         let _ = refreshTick
         let now = Date.now
         return semester.subjectList
@@ -27,56 +35,33 @@ struct UnmarkedBacklogView: View {
             .sorted { $0.start < $1.start }
     }
 
+    private var unmarkedByDay: [(day: Date, instances: [ClassInstance])] {
+        let unmarked = fetchUnmarked()
+        let grouped = Dictionary(grouping: unmarked) { calendar.startOfDay(for: $0.start) }
+        return grouped.keys.sorted(by: >).map { day in
+            (day, grouped[day]!.sorted { $0.start < $1.start })
+        }
+    }
+
+    private var allUnmarked: [ClassInstance] {
+        unmarkedByDay.flatMap(\.instances)
+    }
+
     private var selectedInstances: [ClassInstance] {
-        unmarked.filter { selectedIDs.contains($0.persistentModelID) }
+        allUnmarked.filter { selectedIDs.contains($0.persistentModelID) }
     }
 
     var body: some View {
+        let unmarked = allUnmarked
         List {
-            ForEach(unmarked) { instance in
-                HStack {
-                    if isSelecting {
-                        Image(systemName: selectedIDs.contains(instance.persistentModelID) ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(selectedIDs.contains(instance.persistentModelID) ? Color.accentColor : .secondary)
+            ForEach(unmarkedByDay, id: \.day) { section in
+                Section {
+                    ForEach(section.instances) { instance in
+                        backlogRow(instance: instance)
                     }
-                    VStack(alignment: .leading) {
-                        Text(instance.subject?.displayCode ?? "Class")
-                        Text(instance.start, format: .dateTime.weekday().month().day().hour(.defaultDigits(amPM: .omitted)).minute())
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .environment(\.locale, Locale(identifier: "en_GB"))
-                    }
-                    Spacer()
-                    if !isSelecting {
-                        Button("Present") {
-                            AttendanceMarking.mark(instance, status: .present, in: modelContext)
-                            bump()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.green)
-                        Button("Absent") {
-                            AttendanceMarking.mark(instance, status: .absent, in: modelContext)
-                            bump()
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(.red)
-                    }
+                } header: {
+                    Text(section.day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                 }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if isSelecting { toggle(instance) }
-                }
-                .attendanceSwipe(
-                    instance: instance,
-                    onClaim: isSelecting ? nil : { claimTarget = instance },
-                    onDelete: isSelecting ? nil : {
-                        modelContext.delete(instance)
-                        try? modelContext.save()
-                        rescheduleNotifications()
-                        bump()
-                    },
-                    onChanged: { bump() }
-                )
             }
         }
         .navigationTitle("Unmarked classes")
@@ -103,6 +88,8 @@ struct UnmarkedBacklogView: View {
             if isSelecting {
                 BulkSelectionBar(
                     selectedCount: selectedIDs.count,
+                    onMarkPresent: { startBulkMark(status: .present) },
+                    onMarkAbsent: { startBulkMark(status: .absent) },
                     onFileClaims: { showBulkClaim = true },
                     onDelete: { confirmBulkDelete = true }
                 )
@@ -134,6 +121,43 @@ struct UnmarkedBacklogView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+        .confirmationDialog(
+            "Remove \(bulkClaimsRemovalCount) claim\(bulkClaimsRemovalCount == 1 ? "" : "s")?",
+            isPresented: $confirmBulkClaimRemoval,
+            titleVisibility: .visible
+        ) {
+            Button("Remove claims", role: .destructive) {
+                if let pendingBulkStatus {
+                    finishBulkMark(status: pendingBulkStatus)
+                }
+                pendingBulkStatus = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingBulkStatus = nil
+            }
+        }
+        .confirmationDialog(
+            pendingMarkStatus == .present ? "Mark present" : "Mark absent",
+            isPresented: $confirmClaimRemoval,
+            titleVisibility: .visible
+        ) {
+            Button(pendingMarkStatus == .present ? "Mark present" : "Continue", role: .destructive) {
+                if let pendingMarkInstance, let pendingMarkStatus {
+                    AttendanceMarking.mark(pendingMarkInstance, status: pendingMarkStatus, in: modelContext)
+                    bump()
+                }
+                pendingMarkInstance = nil
+                pendingMarkStatus = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingMarkInstance = nil
+                pendingMarkStatus = nil
+            }
+        } message: {
+            if pendingMarkStatus == .present {
+                Text("Marking present removes this claim.")
+            }
+        }
         .overlay {
             if unmarked.isEmpty {
                 ContentUnavailableView(
@@ -142,6 +166,65 @@ struct UnmarkedBacklogView: View {
                     description: Text("No past classes waiting to be marked.")
                 )
             }
+        }
+    }
+
+    @ViewBuilder
+    private func backlogRow(instance: ClassInstance) -> some View {
+        let code = instance.subject?.displayCode ?? "Class"
+        let timeLabel = ClassTimeFormat.dayAndTime(instance.start)
+        let selected = selectedIDs.contains(instance.persistentModelID)
+
+        HStack {
+            if isSelecting {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading) {
+                Text(code)
+                Text(timeLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !isSelecting {
+                AttendanceQuickMarkButtons(
+                    onPresent: { attemptMark(instance, status: .present) },
+                    onAbsent: { attemptMark(instance, status: .absent) }
+                )
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isSelecting { toggle(instance) }
+        }
+        .accessibilityElement(children: isSelecting ? .combine : .contain)
+        .accessibilityAddTraits(isSelecting ? [.isButton] : [])
+        .accessibilityAddTraits(isSelecting && selected ? .isSelected : [])
+        .accessibilityLabel("\(code), \(timeLabel)")
+        .accessibilityHint(isSelecting ? "Double tap to select" : "")
+        .attendanceSwipe(
+            instance: instance,
+            onClaim: isSelecting ? nil : { claimTarget = instance },
+            onDelete: isSelecting ? nil : {
+                modelContext.delete(instance)
+                try? modelContext.save()
+                rescheduleNotifications()
+                bump()
+            },
+            onChanged: { bump() }
+        )
+    }
+
+    private func attemptMark(_ instance: ClassInstance, status: AttendanceStatus) {
+        if AttendanceMarking.claimWouldBeRemoved(instance, newStatus: status) {
+            pendingMarkInstance = instance
+            pendingMarkStatus = status
+            confirmClaimRemoval = true
+        } else {
+            AttendanceMarking.mark(instance, status: status, in: modelContext)
+            bump()
         }
     }
 
@@ -157,6 +240,25 @@ struct UnmarkedBacklogView: View {
     private func exitSelection() {
         isSelecting = false
         selectedIDs = []
+    }
+
+    private func startBulkMark(status: AttendanceStatus) {
+        let instances = selectedInstances
+        guard !instances.isEmpty else { return }
+        let removals = instances.filter { AttendanceMarking.claimWouldBeRemoved($0, newStatus: status) }
+        if removals.isEmpty {
+            finishBulkMark(status: status)
+        } else {
+            pendingBulkStatus = status
+            bulkClaimsRemovalCount = removals.count
+            confirmBulkClaimRemoval = true
+        }
+    }
+
+    private func finishBulkMark(status: AttendanceStatus) {
+        AttendanceMarking.markAll(selectedInstances, status: status, in: modelContext)
+        exitSelection()
+        bump()
     }
 
     private func bump() {

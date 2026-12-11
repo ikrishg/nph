@@ -22,9 +22,6 @@ struct NPHApp: App {
             sharedModelContainer = ModelContainerFactory.shared
         }
         NotificationScheduler.shared.configure()
-        if !wantsScreenshots && !wantsTwoSemesters {
-            NotificationScheduler.shared.requestAuthorization()
-        }
     }
 
     var body: some Scene {
@@ -32,10 +29,12 @@ struct NPHApp: App {
             ContentView()
                 .onAppear {
                     DuplicateCleanup.dedupeClassInstances(in: sharedModelContainer.mainContext)
-                    let descriptor = FetchDescriptor<ClassInstance>()
-                    if let all = try? sharedModelContainer.mainContext.fetch(descriptor) {
-                        NotificationScheduler.shared.reschedule(classes: all)
+                    let context = sharedModelContainer.mainContext
+                    let semesterDescriptor = FetchDescriptor<Semester>()
+                    if let semesters = try? context.fetch(semesterDescriptor), !semesters.isEmpty {
+                        NotificationScheduler.shared.requestAuthorizationIfNeeded()
                     }
+                    NotificationScheduler.shared.reschedule(in: context)
                 }
         }
         .modelContainer(sharedModelContainer)
