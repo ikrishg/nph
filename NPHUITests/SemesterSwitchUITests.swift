@@ -16,6 +16,8 @@ final class SemesterSwitchUITests: XCTestCase {
         app.launchArguments = ["-uiTestTwoSemesters"]
         app.launch()
 
+        app.tabBars.buttons["Subjects"].tap()
+
         let semesterButton = app.buttons["Semester"]
         XCTAssertTrue(semesterButton.waitForExistence(timeout: 5))
 

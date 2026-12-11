@@ -11,7 +11,6 @@ struct TodayView: View {
     @Query(sort: \Semester.number) private var semesters: [Semester]
     @Query(sort: \ClassInstance.start) private var allClasses: [ClassInstance]
 
-    @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
     @State private var selectedDay = Self.initialSelectedDay()
 
     /// Prefer a non-Sunday day for screenshots and when “today” is Sunday.
@@ -50,12 +49,14 @@ struct TodayView: View {
 
     private var calendar: Calendar { .current }
 
-    private var activeSemester: Semester? {
-        SemesterSelection.resolveStored(from: semesters, storedNumber: selectedSemesterNumber)
+    private var daySemester: Semester? {
+        SemesterSelection.semesterContaining(selectedDay, from: semesters, calendar: calendar)
+            ?? SemesterSelection.semesterContaining(.now, from: semesters, calendar: calendar)
     }
 
-    private func syncSemesterSelection() {
-        _ = SemesterSelection.syncStoredNumber(&selectedSemesterNumber, semesters: semesters)
+    private var selectedDayInSemesterSpan: Bool {
+        guard let semester = daySemester else { return false }
+        return semester.selectionCandidate.contains(selectedDay, calendar: calendar)
     }
 
     private var isSelectedToday: Bool {
@@ -68,12 +69,7 @@ struct TodayView: View {
     }
 
     private var dayAlreadyBlackedOut: Bool {
-        activeSemester?.isBlackedOut(selectedDay) == true
-    }
-
-    private var selectedDayInActiveSemester: Bool {
-        guard let semester = activeSemester else { return false }
-        return semester.selectionCandidate.contains(selectedDay, calendar: calendar)
+        daySemester?.isBlackedOut(selectedDay) == true
     }
 
     private var selectedInstances: [ClassInstance] {
@@ -95,8 +91,19 @@ struct TodayView: View {
                     } actions: {
                         Button("Start") { showOnboarding = true }
                     }
-                } else if let semester = activeSemester {
+                } else if let semester = daySemester {
                     dayContent(semester: semester)
+                } else {
+                    ContentUnavailableView {
+                        Label("Outside semester", systemImage: "calendar")
+                    } description: {
+                        Text("This date is outside every semester.")
+                    } actions: {
+                        Button("Jump to today") {
+                            jumpToTodayOrActiveSemester()
+                        }
+                        Button("Start new semester") { showOnboarding = true }
+                    }
                 }
             }
             .navigationTitle(navigationTitleText)
@@ -108,7 +115,7 @@ struct TodayView: View {
                 OnboardingWizardView()
             }
             .sheet(isPresented: $showAddClass) {
-                if let semester = activeSemester {
+                if let semester = daySemester {
                     AddClassSheet(
                         subjects: semester.subjectList.sorted { $0.displayCode < $1.displayCode },
                         day: selectedDay,
@@ -128,7 +135,7 @@ struct TodayView: View {
                 }
             }
             .sheet(isPresented: $showBlackouts) {
-                if let semester = activeSemester {
+                if let semester = daySemester {
                     NavigationStack {
                         BlackoutsView(semester: semester)
                             .toolbar {
@@ -146,7 +153,7 @@ struct TodayView: View {
                     noClassesReason = ""
                 }
                 Button("Confirm") {
-                    guard let semester = activeSemester else { return }
+                    guard let semester = daySemester else { return }
                     let note = noClassesReason.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !note.isEmpty else { return }
                     _ = ClassGenerator.applyNoClassesDay(
@@ -174,27 +181,17 @@ struct TodayView: View {
                 Button("Cancel", role: .cancel) {}
             }
             .navigationDestination(isPresented: $showUnmarked) {
-                if let semester = activeSemester {
+                if let semester = daySemester {
                     UnmarkedBacklogView(semester: semester, onChanged: { refresh() })
                 }
             }
-            .onAppear {
-                syncSemesterSelection()
-                refresh()
-            }
+            .onAppear { refresh() }
             .onChange(of: selectedDay) { _, _ in
                 exitSelection()
                 refresh()
             }
-            .onChange(of: selectedSemesterNumber) { _, _ in
-                exitSelection()
-                refresh()
-            }
             .onChange(of: allClasses.count) { _, _ in refresh() }
-            .onChange(of: semesters.count) { _, _ in
-                syncSemesterSelection()
-                refresh()
-            }
+            .onChange(of: semesters.count) { _, _ in refresh() }
             .onChange(of: showUnmarked) { _, isShowing in
                 if !isShowing { refresh() }
             }
@@ -235,14 +232,6 @@ struct TodayView: View {
             if isSelecting {
                 Button("Done") { exitSelection() }
             } else {
-                if !semesters.isEmpty {
-                    SemesterSwitcherMenu(
-                        semesters: semesters,
-                        selectedSemesterNumber: $selectedSemesterNumber,
-                        onSelected: { refresh() },
-                        onNewSemester: { showOnboarding = true }
-                    )
-                }
                 if !isSelectedToday {
                     Button("Today") {
                         selectedDay = Self.skippingSunday(calendar.startOfDay(for: .now), calendar: calendar)
@@ -254,7 +243,7 @@ struct TodayView: View {
                     Image(systemName: "chevron.right")
                 }
                 .accessibilityLabel("Next day")
-                if activeSemester != nil {
+                if daySemester != nil {
                     Button {
                         showAddClass = true
                     } label: {
@@ -280,15 +269,10 @@ struct TodayView: View {
 
     private func jumpToTodayOrActiveSemester() {
         let today = Self.skippingSunday(calendar.startOfDay(for: .now), calendar: calendar)
-        if let semester = activeSemester {
-            if semester.selectionCandidate.contains(today, calendar: calendar) {
-                selectedDay = today
-            } else {
-                selectedDay = Self.skippingSunday(
-                    calendar.startOfDay(for: semester.startDate),
-                    calendar: calendar
-                )
-            }
+        if SemesterSelection.semesterContaining(today, from: semesters, calendar: calendar) != nil {
+            selectedDay = today
+        } else if let active = SemesterSelection.resolve(from: semesters, preferredNumber: nil) {
+            selectedDay = Self.skippingSunday(calendar.startOfDay(for: active.startDate), calendar: calendar)
         } else {
             selectedDay = today
         }
@@ -371,11 +355,11 @@ struct TodayView: View {
         HStack {
             Text(isSelectedToday ? "Today's classes" : "Classes")
             Spacer()
-            if !dayClasses.isEmpty || selectedDayInActiveSemester {
+            if !dayClasses.isEmpty || selectedDayInSemesterSpan {
                 Menu {
                     if dayAlreadyBlackedOut {
                         Button("Cancel no classes", role: .destructive) {
-                            guard let semester = activeSemester else { return }
+                            guard let semester = daySemester else { return }
                             _ = ClassGenerator.cancelNoClassesDay(
                                 semester: semester,
                                 day: selectedDay,
@@ -389,13 +373,13 @@ struct TodayView: View {
                             noClassesReason = ""
                             showNoClassesReason = true
                         }
-                        if selectedDayInActiveSemester {
+                        if selectedDayInSemesterSpan {
                             Button("Fill from timetable") {
                                 fillFromTimetable()
                             }
                         }
                     }
-                    if selectedDayInActiveSemester {
+                    if selectedDayInSemesterSpan {
                         Button("Manage blackouts", systemImage: "calendar.badge.minus") {
                             showBlackouts = true
                         }
@@ -435,7 +419,7 @@ struct TodayView: View {
     }
 
     private func fillFromTimetable() {
-        guard let semester = activeSemester else { return }
+        guard let semester = daySemester else { return }
         _ = ClassGenerator.fillDayFromTimetable(
             semester: semester,
             day: selectedDay,
@@ -475,7 +459,7 @@ struct TodayView: View {
     }
 
     private func refresh() {
-        guard let semester = activeSemester else {
+        guard let semester = daySemester else {
             computed = nil
             dayClasses = []
             return
