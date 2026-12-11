@@ -28,6 +28,36 @@ enum ClassTimeFilter: Sendable {
     case entireRange
 }
 
+/// User-initiated class deletion. Marked or claimed classes are never removed.
+enum ClassDeletion {
+    static func isDeletable(_ instance: ClassInstance) -> Bool {
+        instance.status == .unmarked && instance.claim == nil
+    }
+
+    /// Deletes only unmarked, claim-less rows. Returns how many were removed and how many were kept.
+    @MainActor
+    @discardableResult
+    static func delete(
+        _ instances: [ClassInstance],
+        in context: ModelContext
+    ) -> (deleted: Int, kept: Int) {
+        var deleted = 0
+        var kept = 0
+        for instance in instances {
+            if isDeletable(instance) {
+                context.delete(instance)
+                deleted += 1
+            } else {
+                kept += 1
+            }
+        }
+        if deleted > 0 {
+            ModelContextSave.save(context, operation: "ClassDeletion.delete")
+        }
+        return (deleted, kept)
+    }
+}
+
 enum ClassGenerator {
     /// Inclusive blackout ranges as calendar day bounds.
     struct BlackoutRange: Equatable, Sendable {

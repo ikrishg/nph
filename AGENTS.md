@@ -39,3 +39,5 @@
 - Bulk attendance on Today uses `AttendanceMarking.markAll`.
 - Delete and regenerate paths must never remove marked or claimed classes.
 - Semester numbers must be unique within the store.
+- User-initiated class deletion (Today bulk/swipe, Subject classes) goes through `ClassDeletion` and never removes marked or claimed classes.
+- `ModelContainerFactory` opens the store with `NPHMigrationPlan` (baseline `NPHSchemaV1`) first and falls back to the no-plan open before any backup/recreate.

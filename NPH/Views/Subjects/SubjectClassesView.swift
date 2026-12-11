@@ -103,9 +103,8 @@ struct SubjectClassesView: View {
         .attendanceSwipe(
             instance: instance,
             onClaim: { claimTarget = instance },
-            onDelete: {
-                modelContext.delete(instance)
-                try? modelContext.save()
+            onDelete: !ClassDeletion.isDeletable(instance) ? nil : {
+                ClassDeletion.delete([instance], in: modelContext)
                 let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
                 NotificationScheduler.shared.reschedule(classes: all)
                 onChanged()

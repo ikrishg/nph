@@ -193,14 +193,20 @@ struct TodayView: View {
                 Text("Add a reason for this blackout day.")
             }
             .confirmationDialog(
-                "Delete \(selectedIDs.count) class\(selectedIDs.count == 1 ? "" : "es")?",
+                "Delete \(deletableSelectionCount) class\(deletableSelectionCount == 1 ? "" : "es")?",
                 isPresented: $confirmBulkDelete,
                 titleVisibility: .visible
             ) {
-                Button("Delete", role: .destructive) {
-                    bulkDelete()
+                if deletableSelectionCount > 0 {
+                    Button("Delete", role: .destructive) {
+                        bulkDelete()
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
+            } message: {
+                if keptSelectionCount > 0 {
+                    Text("\(keptSelectionCount) marked or claimed class\(keptSelectionCount == 1 ? "" : "es") will be kept. Clear attendance first to delete them.")
+                }
             }
             .confirmationDialog(
                 "Remove \(bulkClaimsRemovalCount) claim\(bulkClaimsRemovalCount == 1 ? "" : "s")?",
@@ -538,11 +544,16 @@ struct TodayView: View {
         refresh()
     }
 
+    private var deletableSelectionCount: Int {
+        selectedInstances.filter(ClassDeletion.isDeletable).count
+    }
+
+    private var keptSelectionCount: Int {
+        selectedInstances.count - deletableSelectionCount
+    }
+
     private func bulkDelete() {
-        for instance in selectedInstances {
-            modelContext.delete(instance)
-        }
-        try? modelContext.save()
+        ClassDeletion.delete(selectedInstances, in: modelContext)
         rescheduleNotifications()
         exitSelection()
         refresh()
@@ -637,9 +648,8 @@ struct TodayClassRow: View {
         .attendanceSwipe(
             instance: instance,
             onClaim: isSelecting ? nil : onClaim,
-            onDelete: isSelecting ? nil : {
-                modelContext.delete(instance)
-                try? modelContext.save()
+            onDelete: (isSelecting || !ClassDeletion.isDeletable(instance)) ? nil : {
+                ClassDeletion.delete([instance], in: modelContext)
                 rescheduleNotifications()
                 onChanged()
             },

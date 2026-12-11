@@ -27,8 +27,8 @@ struct FileClaimView: View {
         self.instances = instances
     }
 
-    private var primary: ClassInstance {
-        instances[0]
+    private var primary: ClassInstance? {
+        instances.first
     }
 
     private var isGroup: Bool { instances.count > 1 }
@@ -53,11 +53,13 @@ struct FileClaimView: View {
                     }
                 } else {
                     Section {
-                        if let subject = primary.subject {
+                        if let subject = primary?.subject {
                             LabeledContent("Subject", value: subject.displayCode)
                         }
-                        LabeledContent("Class") {
-                            Text(ClassTimeFormat.dayAndTime(primary.start))
+                        if let primary {
+                            LabeledContent("Class") {
+                                Text(ClassTimeFormat.dayAndTime(primary.start))
+                            }
                         }
                     }
                 }
@@ -162,7 +164,7 @@ struct FileClaimView: View {
     }
 
     private func loadExistingValues() {
-        guard let existing = primary.claim else { return }
+        guard let existing = primary?.claim else { return }
         type = existing.type
         status = existing.status
         note = existing.note

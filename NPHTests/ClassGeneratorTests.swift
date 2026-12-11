@@ -217,3 +217,33 @@ struct ClassGeneratorReconcileTests {
         #expect(subject.classList.count == countBefore)
     }
 }
+
+@MainActor
+struct ClassDeletionTests {
+    @Test func deleteKeepsMarkedAndClaimedClasses() throws {
+        let container = ModelContainerFactory.make(inMemory: true)
+        let context = container.mainContext
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        func row(_ offset: Double, _ status: AttendanceStatus) -> ClassInstance {
+            let r = ClassInstance(
+                start: base.addingTimeInterval(offset * 3600),
+                end: base.addingTimeInterval(offset * 3600 + 3600),
+                status: status
+            )
+            context.insert(r)
+            return r
+        }
+        let unmarked = row(0, .unmarked)
+        let present = row(1, .present)
+        let claimed = row(2, .absent)
+        let claim = Claim(type: .medical, classInstance: claimed)
+        context.insert(claim)
+        claimed.claim = claim
+
+        let result = ClassDeletion.delete([unmarked, present, claimed], in: context)
+        #expect(result.deleted == 1)
+        #expect(result.kept == 2)
+        #expect(ClassDeletion.isDeletable(present) == false)
+        #expect(ClassDeletion.isDeletable(claimed) == false)
+    }
+}
