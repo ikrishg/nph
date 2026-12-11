@@ -28,7 +28,7 @@ struct SemesterSwitcherMenu: View {
                     selectedSemesterNumber = semester.number
                     onSelected()
                 } label: {
-                    if semester.number == selectedSemesterNumber {
+                    if semester.number == selectedSemester?.number {
                         Label(semester.name, systemImage: "checkmark")
                     } else {
                         Text(semester.name)

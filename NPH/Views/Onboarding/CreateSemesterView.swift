@@ -203,6 +203,7 @@ struct EditSemesterView: View {
 
     private func save() {
         let calendar = Calendar.current
+        let previousNumber = semester.number
         semester.name = name.trimmingCharacters(in: .whitespaces)
         semester.number = number
         semester.startDate = calendar.startOfDay(for: startDate)
@@ -218,6 +219,9 @@ struct EditSemesterView: View {
             in: modelContext
         )
         try? modelContext.save()
+        if selectedSemesterNumber == previousNumber {
+            selectedSemesterNumber = number
+        }
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
         onDone()

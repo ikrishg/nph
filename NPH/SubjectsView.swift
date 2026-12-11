@@ -76,7 +76,10 @@ struct SubjectsView: View {
             }
             .sheet(isPresented: $showEditSemester) {
                 if let semester = selectedSemester {
-                    EditSemesterView(semester: semester) { refresh() }
+                    EditSemesterView(semester: semester) {
+                        syncSemesterSelection()
+                        refresh()
+                    }
                 }
             }
             .sheet(isPresented: $showBlackouts) {

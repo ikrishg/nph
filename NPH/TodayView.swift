@@ -71,6 +71,11 @@ struct TodayView: View {
         activeSemester?.isBlackedOut(selectedDay) == true
     }
 
+    private var selectedDayInActiveSemester: Bool {
+        guard let semester = activeSemester else { return false }
+        return semester.selectionCandidate.contains(selectedDay, calendar: calendar)
+    }
+
     private var selectedInstances: [ClassInstance] {
         dayClasses.filter { selectedIDs.contains($0.persistentModelID) }
     }
@@ -366,7 +371,7 @@ struct TodayView: View {
         HStack {
             Text(isSelectedToday ? "Today's classes" : "Classes")
             Spacer()
-            if !dayClasses.isEmpty || activeSemester != nil {
+            if !dayClasses.isEmpty || selectedDayInActiveSemester {
                 Menu {
                     if dayAlreadyBlackedOut {
                         Button("Cancel no classes", role: .destructive) {
@@ -384,13 +389,13 @@ struct TodayView: View {
                             noClassesReason = ""
                             showNoClassesReason = true
                         }
-                        if activeSemester != nil {
+                        if selectedDayInActiveSemester {
                             Button("Fill from timetable") {
                                 fillFromTimetable()
                             }
                         }
                     }
-                    if activeSemester != nil {
+                    if selectedDayInActiveSemester {
                         Button("Manage blackouts", systemImage: "calendar.badge.minus") {
                             showBlackouts = true
                         }
