@@ -3,6 +3,7 @@
 //  NPH
 //
 
+import SwiftData
 import SwiftUI
 
 /// Shared semester picker for tab toolbars.
