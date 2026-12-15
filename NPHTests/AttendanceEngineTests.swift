@@ -668,3 +668,69 @@ struct AttendanceEngineTests {
         #expect(text?.primary.contains("80.0%") == true)
     }
 }
+
+struct EngineFPAndThresholdTests {
+    @Test func skipBudgetExactIntegerAllowances() {
+        // floor(100 * 0.20) must be 20, not 19 (FP lands at 19.999...).
+        let budget = AttendanceEngine.skipBudgetRemaining(
+            expectedHours: 100, minPercent: 80, absencesCounted: 0, binding: .withClaims
+        )
+        #expect(budget.allowedAbsences == 20)
+        #expect(budget.remaining == 20)
+        let small = AttendanceEngine.skipBudgetRemaining(
+            expectedHours: 10, minPercent: 90, absencesCounted: 0, binding: .withClaims
+        )
+        #expect(small.allowedAbsences == 1)
+    }
+
+    @Test func displayPercentExactTenthsDoNotUnderstate() {
+        #expect(AttendanceEngine.displayPercent(0.29) == 29.0)
+        #expect(AttendanceEngine.displayPercent(57.0 / 100.0) == 57.0)
+        #expect(AttendanceEngine.displayPercent(103.0 / 125.0) == 82.4)
+        // Never rounds up a genuine below-tenth value.
+        #expect(AttendanceEngine.displayPercent(0.849999) == 84.9)
+    }
+
+    @Test func minimumReachableFalseWhenFloorIsUnreachable() {
+        // 100% floor with an absence: classesNeeded is Int.max (impossible).
+        let ten = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 100,
+            classes: (0..<9).map { _ in AttendanceClassInput(start: Date(), status: .present) }
+                + [AttendanceClassInput(start: Date(), status: .absent)]
+        )
+        let result = AttendanceEngine.computeSubject(ten, aggregateMinPercent: 85, aggregateAttendance: nil)
+        #expect(result.classesNeededToReachMinimum == Int.max)
+        #expect(result.minimumReachable == false)
+    }
+
+    @Test func exactThreshold57Passes() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 57,
+            classes: (0..<57).map { _ in AttendanceClassInput(start: Date(), status: .present) }
+                + (0..<43).map { _ in AttendanceClassInput(start: Date(), status: .absent) }
+        )
+        let result = AttendanceEngine.computeSubject(subject, aggregateMinPercent: 85, aggregateAttendance: nil)
+        #expect(result.classesNeededToReachMinimum == nil)
+    }
+
+    @Test func withClaimsFloorBindsWhenWithoutFloorIsLower() {
+        // withoutMin (50) < withMin (75): standing 55% passes the lower floor
+        // but violates the 75% with-claims floor → needed must be 80.
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            minPercentWithoutClaims: 50,
+            classes: (0..<55).map { _ in AttendanceClassInput(start: Date(), status: .present) }
+                + (0..<45).map { _ in AttendanceClassInput(start: Date(), status: .absent) }
+        )
+        let result = AttendanceEngine.computeSubject(subject, aggregateMinPercent: 85, aggregateAttendance: nil)
+        #expect(result.classesNeededToReachMinimum == 80)
+    }
+
+    @Test func classesNeededLargeExactInteger() {
+        // (0+n)/(401+n) >= 0.90 → n >= 3609 exactly.
+        #expect(AttendanceEngine.classesNeededToReach(presentPlusCredited: 0, total: 401, minPercent: 90) == 3609)
+    }
+}
