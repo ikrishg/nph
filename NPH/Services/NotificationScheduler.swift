@@ -105,8 +105,7 @@ final class NotificationScheduler: NSObject {
         rescheduleTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
-            let effectiveNow = Date()
-            guard let fetched = fetchUpcomingUnmarked(in: context, now: effectiveNow) else { return }
+            guard let fetched = fetchUpcomingUnmarked(in: context, now: now) else { return }
             scheduleNotifications(for: fetched)
         }
     }
@@ -176,7 +175,7 @@ final class NotificationScheduler: NSObject {
     }
 
     private func notificationID(for instance: ClassInstance) -> String {
-        "class-\(instance.start.timeIntervalSince1970)-\(instance.subject?.code ?? "x")"
+        "class-\(instance.start.timeIntervalSince1970)-\(instance.subject?.code ?? "x")-\(instance.subject?.semester?.number ?? -1)"
     }
 }
 
@@ -224,11 +223,15 @@ enum AttendanceMarking {
         let semesterNumber = userInfo["semesterNumber"] as? Int ?? -1
         // Match the exact class this notification was scheduled for: same start,
         // subject code and semester, and still unmarked. Anything else (already
-        // marked in-app, wrong semester's same-code class) is ignored.
+        // marked in-app, wrong semester's same-code class) is ignored. A
+        // notification carrying neither discriminator (pre-semesterNumber
+        // legacy) cannot identify its class and is refused entirely.
+        guard !code.isEmpty || semesterNumber >= 0 else { return }
         guard let instance = matches.first(where: { candidate in
             candidate.status == .unmarked
                 && (candidate.subject?.code == code || code.isEmpty)
                 && (semesterNumber < 0 || candidate.subject?.semester?.number == semesterNumber)
+                && (candidate.subject?.code == code || candidate.subject?.semester?.number == semesterNumber)
         }) else { return }
 
         // Present-over-claim deletes the claim in-app only after confirmation;

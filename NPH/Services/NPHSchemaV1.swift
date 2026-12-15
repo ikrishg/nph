@@ -5,6 +5,8 @@
 //  FROZEN V1 schema snapshot. These nested models mirror the stored shape of
 //  the live models as first shipped — never edit them. Future model changes
 //  go in NPHSchemaV2 with a MigrationStage from V1 (see ticket #12).
+//  Known partial freeze: snapshots reuse the live DomainEnums types, so
+//  adding/removing an enum case is also a V2 migration, not a free edit.
 //  Editing a live model no longer mutates V1's hash; without this freeze the
 //  next property edit would change the V1 hash, fail both open attempts, and
 //  the fallback path would back up (effectively wipe) the user's store.

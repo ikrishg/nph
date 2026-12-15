@@ -398,7 +398,7 @@ struct OnboardingWizardView: View {
             existing.endDate = calendar.startOfDay(for: endDate)
             existing.instructionEndDate = calendar.startOfDay(for: instructionEndDate)
             existing.aggregateMinPercent = aggregateMin
-            ModelContextSave.save(modelContext, operation: "OnboardingWizardView.updateSemester")
+            guard ModelContextSave.save(modelContext, operation: "OnboardingWizardView.updateSemester") else { return }
             selectedSemesterNumber = number
             step = .subjects
             return
@@ -412,7 +412,7 @@ struct OnboardingWizardView: View {
             aggregateMinPercent: aggregateMin
         )
         modelContext.insert(created)
-        ModelContextSave.save(modelContext, operation: "OnboardingWizardView.createSemester")
+        guard ModelContextSave.save(modelContext, operation: "OnboardingWizardView.createSemester") else { return }
         selectedSemesterNumber = number
         semester = created
         step = .subjects
@@ -491,7 +491,7 @@ struct OnboardingWizardView: View {
             }
         }
 
-        ModelContextSave.save(modelContext, operation: "OnboardingWizardView.finish")
+        guard ModelContextSave.save(modelContext, operation: "OnboardingWizardView.finish") else { return }
         NotificationScheduler.shared.reschedule(in: modelContext)
         NotificationScheduler.shared.requestAuthorizationIfNeeded()
         dismiss()
