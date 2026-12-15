@@ -1,6 +1,9 @@
 # Xcode
 DerivedData/
 build/
+*.xcresult
+NPH.xcodeproj/xcshareddata/xcodecloud/
+.verify-tmp/
 *.xcuserstate
 xcuserdata/
 *.xccheckout

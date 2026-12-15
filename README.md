@@ -10,7 +10,7 @@ Unofficial. Not affiliated with CHRIST University.
 
 ## Requirements
 
-- Xcode 16+ / iOS 18+
+- Xcode 26+ / iOS 18+
 - Apple Developer team for device and TestFlight builds
 - Optional CloudKit container `iCloud.com.krishg.NPH`
 
@@ -54,7 +54,7 @@ Onboarding: semester → subjects → Mon–Sat timetable → optional mid-semes
 
 ## Marketing site
 
-Static pages under `site/` (GitHub Pages / custom host at nph.krishg.com). Listing copy draft: `site/asc-listing.md`.
+Static pages under `site/`, deployed by `.github/workflows/pages.yml` to GitHub Pages at nph.krishg.com (custom-domain DNS cutover tracked on the repo's map issue; deploy auto-enables once the repo is public). Listing copy draft: `docs/asc-listing.md`.
 
 ## License
 

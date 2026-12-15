@@ -92,8 +92,6 @@ struct SubjectAttendanceResult: Equatable, Sendable {
     var creditedAbsenceCount: Int
     var submittedAbsenceCount: Int
     var plannedAbsenceCount: Int
-    /// credited + submitted + planned that count after medical rules
-    var pendingAbsenceCount: Int { submittedAbsenceCount + plannedAbsenceCount }
     /// Hours that count present when including planned claims (after medical rules).
     var presentWithPlannedCount: Int
     /// Subject has a without-claims minimum — standing / needed use that floor.

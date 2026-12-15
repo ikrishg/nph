@@ -47,8 +47,6 @@ enum ModelContainerFactory {
         }
     }
 
-    static let cloudKitContainerID = "iCloud.com.krishg.NPH"
-
     private static let log = Logger(subsystem: "com.krishg.NPH", category: "ModelContainer")
 
     private static var _shared: ModelContainer?

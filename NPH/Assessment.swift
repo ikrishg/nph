@@ -24,13 +24,6 @@ final class Assessment {
 
     var subject: Subject?
 
-    /// Effective contribution cap toward the course total.
-    var effectiveScaledTo: Double {
-        if scaledToMarks > 0 { return scaledToMarks }
-        if weightPercent > 0 { return weightPercent }
-        return maxMarks
-    }
-
     init(
         name: String,
         maxMarks: Double,
