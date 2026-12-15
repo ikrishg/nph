@@ -71,11 +71,8 @@ struct AttendanceEngineTests {
 
     // MARK: §4.4 medical band
 
-    @Test func medicalDoesNotRescueAt748() {
-        // 748/1000 style: 748 present, 252 absent of which some medical credited.
-        // Simpler: 748 present + 252 absent = 1000; base without medical.
-        // Use smaller numbers preserving ratio: 748 present, 252 absent → 74.8%
-        // 374 present, 126 absent = 500 total → 74.8%
+    @Test func medicalAppliesAt748() {
+        // Band is now strictly above 74.50%: 374/500 = 74.8% is inside.
         let subject = AttendanceSubjectInput(
             expectedHours: 500,
             minPercentWithClaims: 75,
@@ -85,21 +82,38 @@ struct AttendanceEngineTests {
                 credited: [(.medical, 3)]
             )
         )
-        // base = 374/500 = 74.8%; medical must not apply → attendance stays 74.8%
         let result = AttendanceEngine.computeSubject(
             subject,
             aggregateMinPercent: 85,
             aggregateAttendance: nil
         )
         #expect(result.hasData)
-        let base = Double(374) / 500.0 * 100.0
-        #expect(abs(base - 74.8) < 0.01)
-        #expect(result.attendance.map { $0 * 100 } ?? 0 < 75)
-        #expect(result.creditedAbsenceCount == 0)
+        #expect(result.creditedAbsenceCount == 3)
+        #expect(abs((result.attendance ?? 0) - Double(374 + 3) / 500.0) < 1e-9)
     }
 
-    @Test func medicalAppliesAt849() {
-        // 849 present of 1000 = 84.9%; medical should apply
+    @Test func medicalDoesNotApplyBelow745() {
+        // 372/500 = 74.4% — at/below the 74.50 floor, medical must not rescue.
+        let subject = AttendanceSubjectInput(
+            expectedHours: 500,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 372,
+                absentWithoutClaim: 125,
+                credited: [(.medical, 3)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(result.creditedAbsenceCount == 0)
+        #expect(abs((result.attendance ?? 0) - Double(372) / 500.0) < 1e-9)
+    }
+
+    @Test func medicalDoesNotApplyAt849() {
+        // Band ends below 84.50% (84.49 at two decimals): 84.9% is outside.
         let subject = AttendanceSubjectInput(
             expectedHours: 1000,
             minPercentWithClaims: 75,
@@ -114,9 +128,27 @@ struct AttendanceEngineTests {
             aggregateMinPercent: 85,
             aggregateAttendance: nil
         )
+        #expect(result.creditedAbsenceCount == 0)
+        #expect(abs((result.attendance ?? 0) - Double(849) / 1000.0) < 1e-9)
+    }
+
+    @Test func medicalAppliesAt844() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 1000,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 844,
+                absentWithoutClaim: 153,
+                credited: [(.medical, 3)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
         #expect(result.creditedAbsenceCount == 3)
-        let expected = Double(849 + 3) / 1000.0
-        #expect(abs((result.attendance ?? 0) - expected) < 1e-9)
+        #expect(abs((result.attendance ?? 0) - Double(844 + 3) / 1000.0) < 1e-9)
     }
 
     @Test func medicalWithMixedClaimsAt76() {
@@ -141,13 +173,14 @@ struct AttendanceEngineTests {
         #expect(abs((result.attendance ?? 0) - 0.80) < 1e-9) // 76+4
     }
 
-    @Test func medicalBoundaryExactly75DoesNotApply() {
+    @Test func medicalBoundaryExactly745DoesNotApply() {
+        // Strictly above 74.50 required: exactly 74.5% does not apply.
         let subject = AttendanceSubjectInput(
-            expectedHours: 100,
+            expectedHours: 200,
             minPercentWithClaims: 75,
             classes: classes(
-                present: 75,
-                absentWithoutClaim: 22,
+                present: 149,
+                absentWithoutClaim: 48,
                 credited: [(.medical, 3)]
             )
         )
@@ -157,16 +190,17 @@ struct AttendanceEngineTests {
             aggregateAttendance: nil
         )
         #expect(result.creditedAbsenceCount == 0)
-        #expect(abs((result.attendance ?? 0) - 0.75) < 1e-9)
+        #expect(abs((result.attendance ?? 0) - Double(149) / 200.0) < 1e-9)
     }
 
-    @Test func medicalBoundaryExactly85DoesNotApply() {
+    @Test func medicalBoundaryExactly845DoesNotApply() {
+        // Band ends below 84.50%: exactly 84.5% does not apply.
         let subject = AttendanceSubjectInput(
-            expectedHours: 100,
+            expectedHours: 200,
             minPercentWithClaims: 75,
             classes: classes(
-                present: 85,
-                absentWithoutClaim: 12,
+                present: 169,
+                absentWithoutClaim: 28,
                 credited: [(.medical, 3)]
             )
         )
@@ -176,7 +210,62 @@ struct AttendanceEngineTests {
             aggregateAttendance: nil
         )
         #expect(result.creditedAbsenceCount == 0)
-        #expect(abs((result.attendance ?? 0) - 0.85) < 1e-9)
+        #expect(abs((result.attendance ?? 0) - Double(169) / 200.0) < 1e-9)
+    }
+
+    // MARK: Medical band is aggregate-scoped (department rule)
+
+    @Test func aggregateInBandAppliesMedicalEvenWhenSubjectBelowLower() {
+        // Subject A base is 60% (below floor alone), but the aggregate with
+        // co-curricular credited is 75% — inside the band, so A's medical counts.
+        let a = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(present: 60, absentWithoutClaim: 37, credited: [(.medical, 3)])
+        )
+        let b = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(present: 90, absentWithoutClaim: 10)
+        )
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [a, b], aggregateMinPercent: 85)
+        #expect(aggregate.subjectResults[0].creditedAbsenceCount == 3)
+        #expect(aggregate.medicalExcludedCount == 0)
+    }
+
+    @Test func aggregateBelowBandBlocksMedicalEvenWhenSubjectInside() {
+        // Subject A alone sits at 76% (inside any per-subject band), but the
+        // aggregate is 58% — outside, so A's medical claims are excluded.
+        let a = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(present: 76, absentWithoutClaim: 21, credited: [(.medical, 3)])
+        )
+        let b = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(present: 40, absentWithoutClaim: 60)
+        )
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [a, b], aggregateMinPercent: 85)
+        #expect(aggregate.subjectResults[0].creditedAbsenceCount == 0)
+        #expect(aggregate.medicalExcludedCount == 3)
+    }
+
+    @Test func aggregateReferenceIncludesCoCurricularCredited() {
+        // Present 70 + CPCG credited 10 = 80% aggregate reference (in band);
+        // without co-curricular the reference would be 70% (below floor).
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 70,
+                absentWithoutClaim: 17,
+                credited: [(.cpcg, 10), (.medical, 3)]
+            )
+        )
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [subject], aggregateMinPercent: 85)
+        #expect(aggregate.subjectResults[0].creditedAbsenceCount == 13)
+        #expect(abs((aggregate.attendance ?? 0) - 0.83) < 1e-9)
     }
 
     @Test func allUnmarkedReturnsNoData() {
@@ -490,7 +579,7 @@ struct AttendanceEngineTests {
             expectedHours: 100,
             minPercentWithClaims: 75,
             classes: classes(
-                present: 374,
+                present: 300,
                 absentWithoutClaim: 120,
                 credited: [(.medical, 3)],
                 pending: [(.medical, 2)]

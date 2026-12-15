@@ -48,7 +48,7 @@ Onboarding: semester → subjects → Mon–Sat timetable → optional mid-semes
 
 - Every class is 60 minutes; day hours 06:00–18:00
 - Standing is derived at read time (`AttendanceEngine`); percentages are not stored
-- Credited / submitted / planned claim bands; medical claims only count inside the 75–85 band
+- Credited / submitted / planned claim bands; medical claims count only when the aggregate (incl. co-curricular credited) is above 74.50% and below 84.50%
 - Cancelled classes are deleted; generator defaults to future-only
 - Persistent store: Application Support `NPH.store` (Debug matches Release)
 
