@@ -56,12 +56,12 @@ struct EditTimetableView: View {
     }
 
     private func save() {
-        TimetablePersistence.replaceSlots(
+        guard TimetablePersistence.replaceSlots(
             semester: semester,
             blocks: blocks,
             subjects: subjects,
             in: modelContext
-        )
+        ) else { return }
         if regenerateFuture {
             _ = ClassGenerator.reconcileFuture(semester: semester, in: modelContext)
         } else {

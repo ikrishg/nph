@@ -20,7 +20,23 @@ enum NPHMigrationPlan: SchemaMigrationPlan {
 }
 
 enum ModelContainerFactory {
-    static let schema = Schema(NPHSchemaV1.models, version: NPHSchemaV1.versionIdentifier)
+    /// Live schema: built from the CURRENT model types. The migration plan's
+    /// V1 snapshot exists only for opening/migrating older stores — building
+    /// the container schema from snapshot types while app code inserts live
+    /// types would rely on cross-type entity aliasing. (When NPHSchemaV2
+    /// lands, this schema becomes the V2 live models at version 2.0.0.)
+    static let schema = Schema(
+        [
+            Semester.self,
+            Subject.self,
+            ClassInstance.self,
+            Claim.self,
+            Assessment.self,
+            TimetableSlot.self,
+            Blackout.self,
+        ],
+        version: NPHSchemaV1.versionIdentifier
+    )
 
     /// Opens with the migration plan first. If the on-disk store predates versioning and its hash does not
     /// match V1, retry without the plan (the previous behaviour) so existing data still opens.

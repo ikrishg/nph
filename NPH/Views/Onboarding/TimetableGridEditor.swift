@@ -433,13 +433,15 @@ enum TimetablePersistence {
     }
 
     /// Replace semester slots from day blocks; does not generate classes.
+    /// Returns whether the save succeeded so callers can gate dismissal.
     @MainActor
+    @discardableResult
     static func replaceSlots(
         semester: Semester,
         blocks: [TimetableBlockDraft],
         subjects: [Subject],
         in context: ModelContext
-    ) {
+    ) -> Bool {
         for slot in semester.timetableSlotList {
             context.delete(slot)
         }
@@ -460,7 +462,7 @@ enum TimetablePersistence {
                 context.insert(slot)
             }
         }
-        ModelContextSave.save(context, operation: "TimetablePersistence.replaceSlots")
+        return ModelContextSave.save(context, operation: "TimetablePersistence.replaceSlots")
     }
 
     @MainActor
