@@ -26,8 +26,8 @@ Set up once: semester, course codes, Mon–Sat timetable. Mid-semester, you can 
 
 Private by default. Optional private iCloud sync. No accounts, sharing, or export. Unofficial. Not affiliated with CHRIST University.
 
-Support: https://nph.krishg.com/support/
-Privacy: https://nph.krishg.com/privacy/
+Support: https://ikrishg.github.io/nph/support/
+Privacy: https://ikrishg.github.io/nph/privacy/
 
 ## Keywords (≤100 characters, comma-separated)
 attendance,claims,christ,university,ese,standing,timetable,student,hours,christite
@@ -36,13 +36,13 @@ attendance,claims,christ,university,ese,standing,timetable,student,hours,christi
 Semester switching across Today, Subjects, and Claims; rebuilt timetable block editor with native time pickers; safer class deletion and regeneration. Attendance and claims only.
 
 ## Support URL
-https://nph.krishg.com/support/
+https://ikrishg.github.io/nph/support/
 
 ## Marketing URL
-https://nph.krishg.com/
+https://ikrishg.github.io/nph/
 
 ## Privacy policy URL
-https://nph.krishg.com/privacy/
+https://ikrishg.github.io/nph/privacy/
 
 ## Review notes
 Single-student personal utility. No login. Demo data seeds when launched with -screenshots; production uses the user’s own semester. Contact: krish@krishg.com
