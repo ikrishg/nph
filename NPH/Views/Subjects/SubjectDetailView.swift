@@ -139,8 +139,7 @@ struct SubjectDetailView: View {
         }
         modelContext.delete(subject)
         ModelContextSave.save(modelContext, operation: "SubjectDetailView.deleteSubject")
-        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-        NotificationScheduler.shared.reschedule(classes: all)
+        NotificationScheduler.shared.reschedule(in: modelContext)
         dismiss()
     }
 

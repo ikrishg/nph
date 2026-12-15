@@ -155,8 +155,7 @@ struct EditSemesterView: View {
         if selectedSemesterNumber == previousNumber {
             selectedSemesterNumber = number
         }
-        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-        NotificationScheduler.shared.reschedule(classes: all)
+        NotificationScheduler.shared.reschedule(in: modelContext)
         onDone()
         dismiss()
     }
@@ -168,8 +167,7 @@ struct EditSemesterView: View {
         if selectedSemesterNumber == deletedNumber {
             selectedSemesterNumber = 0
         }
-        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-        NotificationScheduler.shared.reschedule(classes: all)
+        NotificationScheduler.shared.reschedule(in: modelContext)
         onDone()
         dismiss()
     }

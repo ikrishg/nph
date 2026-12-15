@@ -267,7 +267,6 @@ struct UnmarkedBacklogView: View {
     }
 
     private func rescheduleNotifications() {
-        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-        NotificationScheduler.shared.reschedule(classes: all)
+        NotificationScheduler.shared.reschedule(in: modelContext)
     }
 }
