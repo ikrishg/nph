@@ -10,23 +10,9 @@ import Foundation
 import SwiftData
 import OSLog
 
-/// Baseline schema. Future model changes: add `NPHSchemaV2` (copy models as nested snapshots),
-/// append it to `NPHMigrationPlan.schemas`, and add a `MigrationStage`.
-enum NPHSchemaV1: VersionedSchema {
-    static var versionIdentifier: Schema.Version { Schema.Version(1, 0, 0) }
-
-    static var models: [any PersistentModel.Type] {
-        [
-            Semester.self,
-            Subject.self,
-            ClassInstance.self,
-            Claim.self,
-            Assessment.self,
-            TimetableSlot.self,
-            Blackout.self,
-        ]
-    }
-}
+// NPHSchemaV1 is frozen in NPHSchemaV1.swift as nested snapshot models.
+// Future model changes: add `NPHSchemaV2`, append it to `NPHMigrationPlan.schemas`,
+// and add a `MigrationStage` from V1.
 
 enum NPHMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] { [NPHSchemaV1.self] }
