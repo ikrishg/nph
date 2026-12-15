@@ -143,12 +143,13 @@ struct TimetablePersistenceTests {
 @MainActor
 struct TimetableLoadBlocksTests {
 
-    private func makeContext() -> ModelContext {
-        ModelContainerFactory.make(inMemory: true, cloudKit: false).mainContext
-    }
+    private func makeContainer() -> ModelContainer {
+        ModelContainerFactory.make(inMemory: true, cloudKit: false)
+        }
 
     @Test func loadBlocks_mergesConsecutiveSlots() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let semester = Semester(
             name: "Test",
             number: 1,

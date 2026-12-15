@@ -10,9 +10,9 @@ import Testing
 
 @MainActor
 struct DuplicateCleanupTests {
-    private func makeContext() -> ModelContext {
-        ModelContainerFactory.make(inMemory: true, cloudKit: false).mainContext
-    }
+    private func makeContainer() -> ModelContainer {
+        ModelContainerFactory.make(inMemory: true, cloudKit: false)
+        }
 
     private func makeSubject(in context: ModelContext) -> Subject {
         let calendar = Calendar(identifier: .gregorian)
@@ -53,7 +53,8 @@ struct DuplicateCleanupTests {
     }
 
     @Test func claimedDuplicateWinsOverClaimlessPresent() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let subject = makeSubject(in: context)
         let calendar = Calendar(identifier: .gregorian)
         let start = calendar.date(from: DateComponents(year: 2026, month: 1, day: 12, hour: 9))!
@@ -76,7 +77,8 @@ struct DuplicateCleanupTests {
     }
 
     @Test func presentMarkIsNotAdoptedOntoClaimedKeeper() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let subject = makeSubject(in: context)
         let calendar = Calendar(identifier: .gregorian)
         let start = calendar.date(from: DateComponents(year: 2026, month: 1, day: 12, hour: 9))!
@@ -99,7 +101,8 @@ struct DuplicateCleanupTests {
     }
 
     @Test func twoClaimsForOneSlotFoldNotesIntoKeeper() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let subject = makeSubject(in: context)
         let calendar = Calendar(identifier: .gregorian)
         let start = calendar.date(from: DateComponents(year: 2026, month: 1, day: 12, hour: 9))!

@@ -119,12 +119,13 @@ struct ClassGeneratorReconcileTests {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
     }
 
-    private func makeContext() -> ModelContext {
-        ModelContainerFactory.make(inMemory: true, cloudKit: false).mainContext
-    }
+    private func makeContainer() -> ModelContainer {
+        ModelContainerFactory.make(inMemory: true, cloudKit: false)
+        }
 
     @Test func markedFutureRowWithClaimSurvivesTimetableReconcile() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let now = day(2026, 1, 5, hour: 8)
         let semester = Semester(
             name: "Sem 1",
@@ -156,7 +157,6 @@ struct ClassGeneratorReconcileTests {
         let claim = Claim(type: .medical, status: .planned, classInstance: instance)
         context.insert(instance)
         context.insert(claim)
-        let claimRowID = instance.persistentModelID
 
         let tuesdaySlot = TimetableSlot(
             weekday: 3,
@@ -167,6 +167,9 @@ struct ClassGeneratorReconcileTests {
         )
         context.insert(tuesdaySlot)
         try context.save()
+
+        // Capture after save: temporary persistent IDs change on save.
+        let claimRowID = instance.persistentModelID
 
         _ = ClassGenerator.reconcileFuture(
             semester: semester,
@@ -181,7 +184,8 @@ struct ClassGeneratorReconcileTests {
     }
 
     @Test func reconcileKeepsIdentityForUnchangedFutureRows() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let now = day(2026, 1, 5, hour: 8)
         let semester = Semester(
             name: "Sem 1",
@@ -231,7 +235,8 @@ struct ClassGeneratorReconcileTests {
     }
 
     @Test func reconcileAfterRenameOnlyInsertsNothing() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let now = day(2026, 1, 5, hour: 8)
         let semester = Semester(
             name: "Old name",
@@ -315,9 +320,9 @@ struct ClassGeneratorFaultFixTests {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
     }
 
-    private func makeContext() -> ModelContext {
-        ModelContainerFactory.make(inMemory: true, cloudKit: false).mainContext
-    }
+    private func makeContainer() -> ModelContainer {
+        ModelContainerFactory.make(inMemory: true, cloudKit: false)
+        }
 
     private func makeSubject(in context: ModelContext) -> Subject {
         let semester = Semester(
@@ -340,7 +345,8 @@ struct ClassGeneratorFaultFixTests {
     }
 
     @Test func generateSkipsIntraBatchDuplicates() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let subject = makeSubject(in: context)
         let duplicateSlots = [
             WeeklySlot(weekday: 2, hour: 9, minute: 0, durationMinutes: 60),
@@ -362,7 +368,8 @@ struct ClassGeneratorFaultFixTests {
     }
 
     @Test func cancelNoClassesDaySplitsMultiDayBlackout() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let subject = makeSubject(in: context)
         guard let semester = subject.semester else {
             Issue.record("fixture semester missing")
@@ -393,7 +400,8 @@ struct ClassGeneratorFaultFixTests {
     }
 
     @Test func deleteUnmarkedGeneratedFutureOnlyKeepsPastRows() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let subject = makeSubject(in: context)
         guard let semester = subject.semester else {
             Issue.record("fixture semester missing")

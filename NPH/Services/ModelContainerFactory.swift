@@ -71,7 +71,14 @@ enum ModelContainerFactory {
 
     static func make(inMemory: Bool = false, cloudKit: Bool = true) -> ModelContainer {
         if inMemory {
-            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            // In-memory stores cannot mirror to CloudKit; the default
+            // .automatic setup hangs without an iCloud account (simulator/
+            // signed-out), which stalled every in-memory test and preview.
+            let config = ModelConfiguration(
+                schema: schema,
+                isStoredInMemoryOnly: true,
+                cloudKitDatabase: .none
+            )
             do {
                 return try ModelContainer(for: schema, configurations: [config])
             } catch {
@@ -110,7 +117,11 @@ enum ModelContainerFactory {
                 return try open(localConfig)
             } catch {
                 log.fault("Recreated store also failed; using in-memory. \(error.localizedDescription, privacy: .public)")
-                let memory = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+                let memory = ModelConfiguration(
+                    schema: schema,
+                    isStoredInMemoryOnly: true,
+                    cloudKitDatabase: .none
+                )
                 return try! ModelContainer(for: schema, configurations: [memory])
             }
         }
