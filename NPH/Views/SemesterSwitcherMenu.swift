@@ -35,6 +35,9 @@ struct SemesterSwitcherMenu: View {
                         Text(semester.name)
                     }
                 }
+                .accessibilityAddTraits(
+                    semester.number == selectedSemester?.number ? [.isSelected] : []
+                )
             }
             if onEditSemester != nil || onManageBlackouts != nil || onNewSemester != nil {
                 Divider()
@@ -52,5 +55,6 @@ struct SemesterSwitcherMenu: View {
             Label("Semester", systemImage: "calendar")
         }
         .accessibilityLabel("Semester")
+        .accessibilityValue(selectedSemester?.name ?? "None")
     }
 }
