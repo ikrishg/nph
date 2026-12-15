@@ -10,7 +10,7 @@ Unofficial. Not affiliated with CHRIST University.
 
 ## Requirements
 
-- Xcode 26+ / iOS 18+
+- Xcode 26.6+ / iOS 18+
 - Apple Developer team for device and TestFlight builds
 - Optional CloudKit container `iCloud.com.krishg.NPH`
 
