@@ -294,8 +294,9 @@ struct ClaimsView: View {
         for claim in group.claims {
             claim.status = newStatus
         }
-        try? modelContext.save()
-        refresh()
+        if ModelContextSave.save(modelContext, operation: "ClaimsView.setStatus") {
+            refresh()
+        }
     }
 
     private func count(for status: ClaimStatus?) -> Int {
@@ -399,8 +400,9 @@ struct ClaimsView: View {
             }
             modelContext.delete(claim)
         }
-        try? modelContext.save()
-        refresh()
+        if ModelContextSave.save(modelContext, operation: "ClaimsView.delete") {
+            refresh()
+        }
     }
 }
 

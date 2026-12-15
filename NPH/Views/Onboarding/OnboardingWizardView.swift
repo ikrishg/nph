@@ -51,6 +51,10 @@ struct OnboardingWizardView: View {
         TimetablePersistence.filledBlockCount(blocks)
     }
 
+    private var hasOverlappingBlocks: Bool {
+        !TimetablePersistence.overlappingBlockIDs(blocks).isEmpty
+    }
+
     private var numberConflict: Bool {
         existingSemesters.contains { other in
             if let semester, other.persistentModelID == semester.persistentModelID {
@@ -166,7 +170,7 @@ struct OnboardingWizardView: View {
                 .disabled(draftSubjects.isEmpty)
         case .timetable:
             Button("Next") { prepareStandingAndAdvance() }
-                .disabled(filledBlockCount == 0)
+                .disabled(filledBlockCount == 0 || hasOverlappingBlocks)
         case .standing:
             Button("Finish") { finish() }
                 .disabled(!standingInputValid)
@@ -415,6 +419,7 @@ struct OnboardingWizardView: View {
 
     private func deleteSubjects(at offsets: IndexSet) {
         guard let semester else { return }
+        let deletedIDs = Set(offsets.map { draftSubjects[$0].id })
         for index in offsets {
             let draft = draftSubjects[index]
             if let subject = semester.subjectList.first(where: { $0.persistentModelID == draft.id }) {
@@ -422,6 +427,11 @@ struct OnboardingWizardView: View {
             }
         }
         draftSubjects.remove(atOffsets: offsets)
+        // Blocks pointing at deleted subjects would silently vanish at generation
+        // time (replaceSlots skips missing subjects) — purge them up front.
+        blocks.removeAll { block in
+            block.subjectID.map { deletedIDs.contains($0) } ?? false
+        }
         ModelContextSave.save(modelContext, operation: "OnboardingWizardView.deleteSubject")
     }
 

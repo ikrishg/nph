@@ -460,7 +460,7 @@ enum TimetablePersistence {
                 context.insert(slot)
             }
         }
-        try? context.save()
+        ModelContextSave.save(context, operation: "TimetablePersistence.replaceSlots")
     }
 
     @MainActor
