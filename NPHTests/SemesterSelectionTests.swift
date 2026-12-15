@@ -90,4 +90,14 @@ final class SemesterSelectionTests: XCTestCase {
         XCTAssertEqual(pickSecond?.number, 2)
         XCTAssertNotEqual(pickFirst, pickSecond)
     }
+
+    func testOverlapsInclusiveBoundaries() {
+        let calendar = Calendar(identifier: .gregorian)
+        let a = candidate(number: 1, start: DateComponents(year: 2026, month: 1, day: 1), end: DateComponents(year: 2026, month: 6, day: 30))
+        let touching = candidate(number: 2, start: DateComponents(year: 2026, month: 6, day: 30), end: DateComponents(year: 2026, month: 12, day: 31))
+        let adjacent = candidate(number: 3, start: DateComponents(year: 2026, month: 7, day: 1), end: DateComponents(year: 2026, month: 12, day: 31))
+        XCTAssertTrue(a.overlaps(touching, calendar: calendar))
+        XCTAssertTrue(touching.overlaps(a, calendar: calendar))
+        XCTAssertFalse(a.overlaps(adjacent, calendar: calendar))
+    }
 }

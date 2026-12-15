@@ -19,6 +19,15 @@ struct SemesterSelectionCandidate: Equatable {
         let end = calendar.startOfDay(for: endDate)
         return start <= day && day <= end
     }
+
+    /// Inclusive day-range intersection with another semester candidate.
+    func overlaps(_ other: SemesterSelectionCandidate, calendar: Calendar = .current) -> Bool {
+        let start = calendar.startOfDay(for: startDate)
+        let end = calendar.startOfDay(for: endDate)
+        let otherStart = calendar.startOfDay(for: other.startDate)
+        let otherEnd = calendar.startOfDay(for: other.endDate)
+        return start <= otherEnd && otherStart <= end
+    }
 }
 
 enum SemesterSelectionLogic {
