@@ -73,7 +73,10 @@ enum DuplicateCleanup {
                 }
             }
         }
-        if keeper.status == .unmarked, duplicate.status != .unmarked {
+        // Never adopt a present mark onto a claimed keeper: present+claim is a
+        // zombie state in-app paths never create (and the engine ignores the
+        // claim until the row is later marked absent, resurrecting it).
+        if keeper.status == .unmarked, duplicate.status != .unmarked, keeper.claim == nil {
             keeper.status = duplicate.status
         }
     }

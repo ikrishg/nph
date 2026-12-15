@@ -52,7 +52,7 @@ struct OnboardingWizardView: View {
     }
 
     private var hasOverlappingBlocks: Bool {
-        !TimetablePersistence.overlappingBlockIDs(blocks).isEmpty
+        !TimetablePersistence.overlappingBlockIDs(blocks, validOnly: true).isEmpty
     }
 
     private var numberConflict: Bool {

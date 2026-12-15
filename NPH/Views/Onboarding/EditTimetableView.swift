@@ -25,7 +25,7 @@ struct EditTimetableView: View {
     }
 
     private var hasOverlappingBlocks: Bool {
-        !TimetablePersistence.overlappingBlockIDs(blocks).isEmpty
+        !TimetablePersistence.overlappingBlockIDs(blocks, validOnly: true).isEmpty
     }
 
     var body: some View {

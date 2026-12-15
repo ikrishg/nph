@@ -57,7 +57,7 @@ enum PreviewContainer {
         )
         context.insert(current)
 
-        try? context.save()
+        ModelContextSave.save(context, operation: "PreviewContainer.seed")
     }
 
     @MainActor
@@ -173,7 +173,7 @@ enum PreviewContainer {
             }
         }
 
-        try? context.save()
+        ModelContextSave.save(context, operation: "PreviewContainer.seed")
     }
 
     /// Returns number of claims inserted.

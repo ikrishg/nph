@@ -95,6 +95,20 @@ struct ClassGeneratorTests {
         #expect(proposed.count == 1)
         #expect(proposed.first?.end.timeIntervalSince(proposed.first!.start) == 3600)
     }
+
+    @Test func proposedStartsDedupesDuplicateSlots() {
+        let slot = WeeklySlot(weekday: 2, hour: 9, minute: 0, durationMinutes: 60)
+        let proposed = ClassGenerator.proposedStarts(
+            slots: [slot, slot],
+            rangeStart: day(2026, 1, 5),
+            rangeEnd: day(2026, 1, 12),
+            filter: .entireRange,
+            blackouts: [],
+            now: day(2026, 1, 1),
+            calendar: calendar
+        )
+        #expect(proposed.count == 2) // two Mondays, one proposal each
+    }
 }
 
 @MainActor
