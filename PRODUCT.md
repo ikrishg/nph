@@ -73,4 +73,4 @@ Christite Handbook–faithful personal attendance tracker (ESE ~85% aggregate co
 
 ## Accessibility & Inclusion
 
-Target VoiceOver-usable primary paths and Dynamic Type for body UI. <!-- assumption: no legal a11y standard named beyond HIG; ship iPhone-first; iPad listed in project but not designed -->
+Target VoiceOver-usable primary paths and Dynamic Type for body UI. <!-- assumption: no legal a11y standard named beyond HIG; iPhone-only target (TARGETED_DEVICE_FAMILY=1) -->
