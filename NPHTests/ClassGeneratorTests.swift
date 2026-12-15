@@ -50,6 +50,51 @@ struct ClassGeneratorTests {
         #expect(ClassGenerator.dayIsBlackedOut(day(2026, 3, 12), blackouts: [range], calendar: calendar))
         #expect(!ClassGenerator.dayIsBlackedOut(day(2026, 3, 13), blackouts: [range], calendar: calendar))
     }
+
+    @Test func proposedStartsSkipsSundaysEvenWithSundaySlot() {
+        // 2026-01-04 is a Sunday; a legacy/synced slot must never generate on it.
+        let slots = [WeeklySlot(weekday: 1, hour: 9, minute: 0, durationMinutes: 60)]
+        let proposed = ClassGenerator.proposedStarts(
+            slots: slots,
+            rangeStart: day(2026, 1, 4),
+            rangeEnd: day(2026, 1, 11),
+            filter: .entireRange,
+            blackouts: [],
+            now: day(2026, 1, 1),
+            calendar: calendar
+        )
+        #expect(proposed.isEmpty)
+    }
+
+    @Test func proposedStartsRejectsOutOfHoursSlotsAndForcesSixtyMinutes() {
+        let late = [WeeklySlot(weekday: 2, hour: 18, minute: 0, durationMinutes: 60)]
+        let early = [WeeklySlot(weekday: 2, hour: 5, minute: 45, durationMinutes: 60)]
+        for slots in [late, early] {
+            let proposed = ClassGenerator.proposedStarts(
+                slots: slots,
+                rangeStart: day(2026, 1, 5),
+                rangeEnd: day(2026, 1, 5),
+                filter: .entireRange,
+                blackouts: [],
+                now: day(2026, 1, 1),
+                calendar: calendar
+            )
+            #expect(proposed.isEmpty)
+        }
+
+        let long = [WeeklySlot(weekday: 2, hour: 9, minute: 0, durationMinutes: 90)]
+        let proposed = ClassGenerator.proposedStarts(
+            slots: long,
+            rangeStart: day(2026, 1, 5),
+            rangeEnd: day(2026, 1, 5),
+            filter: .entireRange,
+            blackouts: [],
+            now: day(2026, 1, 1),
+            calendar: calendar
+        )
+        #expect(proposed.count == 1)
+        #expect(proposed.first?.end.timeIntervalSince(proposed.first!.start) == 3600)
+    }
 }
 
 @MainActor
@@ -245,5 +290,130 @@ struct ClassDeletionTests {
         #expect(result.kept == 2)
         #expect(ClassDeletion.isDeletable(present) == false)
         #expect(ClassDeletion.isDeletable(claimed) == false)
+    }
+}
+
+@MainActor
+struct ClassGeneratorFaultFixTests {
+    private let calendar = Calendar(identifier: .gregorian)
+
+    private func day(_ y: Int, _ m: Int, _ d: Int, hour: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
+    }
+
+    private func makeContext() -> ModelContext {
+        ModelContainerFactory.make(inMemory: true, cloudKit: false).mainContext
+    }
+
+    private func makeSubject(in context: ModelContext) -> Subject {
+        let semester = Semester(
+            name: "Sem 1",
+            number: 1,
+            startDate: day(2026, 1, 5),
+            endDate: day(2026, 2, 28),
+            instructionEndDate: day(2026, 2, 28)
+        )
+        let subject = Subject(
+            name: "MAT",
+            code: "MAT",
+            credits: 2,
+            expectedHours: 60,
+            semester: semester
+        )
+        context.insert(semester)
+        context.insert(subject)
+        return subject
+    }
+
+    @Test func generateSkipsIntraBatchDuplicates() throws {
+        let context = makeContext()
+        let subject = makeSubject(in: context)
+        let duplicateSlots = [
+            WeeklySlot(weekday: 2, hour: 9, minute: 0, durationMinutes: 60),
+            WeeklySlot(weekday: 2, hour: 9, minute: 0, durationMinutes: 60),
+        ]
+        _ = ClassGenerator.generate(
+            for: subject,
+            slots: duplicateSlots,
+            rangeStart: day(2026, 1, 5),
+            rangeEnd: day(2026, 1, 12),
+            filter: .futureOnly,
+            blackouts: [],
+            in: context,
+            now: day(2026, 1, 1),
+            calendar: calendar
+        )
+        // Two Mondays in range, one row each — not two rows per Monday.
+        #expect(subject.classList.count == 2)
+    }
+
+    @Test func cancelNoClassesDaySplitsMultiDayBlackout() throws {
+        let context = makeContext()
+        let subject = makeSubject(in: context)
+        guard let semester = subject.semester else {
+            Issue.record("fixture semester missing")
+            return
+        }
+        let blackout = Blackout(
+            startDate: day(2026, 1, 10),
+            endDate: day(2026, 1, 12),
+            note: "Exam week",
+            semester: semester
+        )
+        context.insert(blackout)
+        try context.save()
+
+        let cancelled = ClassGenerator.cancelNoClassesDay(
+            semester: semester,
+            day: day(2026, 1, 11),
+            in: context,
+            calendar: calendar
+        )
+
+        #expect(cancelled)
+        let remaining = semester.blackoutList
+        #expect(remaining.count == 2)
+        #expect(!remaining.contains { $0.contains(day(2026, 1, 11), calendar: calendar) })
+        #expect(remaining.contains { $0.contains(day(2026, 1, 10), calendar: calendar) })
+        #expect(remaining.contains { $0.contains(day(2026, 1, 12), calendar: calendar) })
+    }
+
+    @Test func deleteUnmarkedGeneratedFutureOnlyKeepsPastRows() throws {
+        let context = makeContext()
+        let subject = makeSubject(in: context)
+        guard let semester = subject.semester else {
+            Issue.record("fixture semester missing")
+            return
+        }
+        let past = ClassInstance(
+            start: day(2026, 1, 6, hour: 9),
+            end: day(2026, 1, 6, hour: 10),
+            status: .unmarked,
+            origin: .generated,
+            subject: subject
+        )
+        let future = ClassInstance(
+            start: day(2026, 1, 20, hour: 9),
+            end: day(2026, 1, 20, hour: 10),
+            status: .unmarked,
+            origin: .generated,
+            subject: subject
+        )
+        context.insert(past)
+        context.insert(future)
+        try context.save()
+
+        let deleted = ClassGenerator.deleteUnmarkedGenerated(
+            in: semester,
+            from: day(2026, 1, 1),
+            to: day(2026, 1, 31),
+            in: context,
+            calendar: calendar,
+            futureOnly: true,
+            now: day(2026, 1, 15)
+        )
+
+        #expect(deleted == 1)
+        #expect(subject.classList.contains { $0.persistentModelID == past.persistentModelID })
     }
 }

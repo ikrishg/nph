@@ -545,7 +545,7 @@ struct TodayView: View {
     }
 
     private var deletableSelectionCount: Int {
-        selectedInstances.filter(ClassDeletion.isDeletable).count
+        selectedInstances.filter { ClassDeletion.isDeletable($0) }.count
     }
 
     private var keptSelectionCount: Int {

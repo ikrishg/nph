@@ -103,7 +103,13 @@ enum ClassGenerator {
         while day <= endDay {
             if !dayIsBlackedOut(day, blackouts: blackouts, calendar: calendar) {
                 let weekday = calendar.component(.weekday, from: day)
-                for slot in slots where slot.weekday == weekday {
+                // Sundays never generate, whatever a legacy/synced slot claims.
+                for slot in slots where weekday != 1 && slot.weekday == weekday {
+                    // Class hours are 06:00-18:00 with fixed 60-minute classes:
+                    // valid starts are 06:00...17:00. Stored values outside that
+                    // (legacy/synced rows) are skipped, never clamped into existence.
+                    let startMinutes = slot.hour * 60 + slot.minute
+                    guard (6 * 60)...(17 * 60) ~= startMinutes else { continue }
                     var comps = calendar.dateComponents([.year, .month, .day], from: day)
                     comps.hour = slot.hour
                     comps.minute = slot.minute
@@ -117,7 +123,8 @@ enum ClassGenerator {
                     case .entireRange:
                         break
                     }
-                    guard let end = calendar.date(byAdding: .minute, value: slot.durationMinutes, to: start)
+                    // Every class is exactly 60 minutes, regardless of the stored slot duration.
+                    guard let end = calendar.date(byAdding: .minute, value: ClassDuration.minutes, to: start)
                     else { continue }
                     // Include the last calendar day even when `rangeEnd` is start-of-day.
                     if calendar.startOfDay(for: start) <= endDay {
@@ -153,7 +160,7 @@ enum ClassGenerator {
         }
 
         let batchID = UUID()
-        let existingStarts = Set(subject.classList.map(\.start.timeIntervalSince1970))
+        var existingStarts = Set(subject.classList.map(\.start.timeIntervalSince1970))
         let proposed = proposedStarts(
             slots: slots,
             rangeStart: rangeStart,
@@ -176,6 +183,7 @@ enum ClassGenerator {
                 subject: subject
             )
             context.insert(row)
+            existingStarts.insert(start.timeIntervalSince1970)
             inserted += 1
         }
 
@@ -381,7 +389,9 @@ enum ClassGenerator {
     }
 
     /// Deletes unmarked generated rows that fall on calendar days in `range`.
-    /// Preserves marked rows and all manual rows.
+    /// Preserves marked rows and all manual rows. When `futureOnly` is set, rows
+    /// starting at or before `now` are kept (bulk-delete paths must not rewrite
+    /// the markable past; the single-day "No classes today" action passes false).
     @MainActor
     @discardableResult
     static func deleteUnmarkedGenerated(
@@ -389,7 +399,9 @@ enum ClassGenerator {
         from startDay: Date,
         to endDay: Date,
         in context: ModelContext,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        futureOnly: Bool = false,
+        now: Date = .now
     ) -> Int {
         let start = calendar.startOfDay(for: startDay)
         let end = calendar.startOfDay(for: endDay)
@@ -399,6 +411,7 @@ enum ClassGenerator {
                 guard instance.origin == .generated else { return false }
                 guard instance.status == .unmarked else { return false }
                 guard instance.claim == nil else { return false }
+                if futureOnly, instance.start <= now { return false }
                 let day = calendar.startOfDay(for: instance.start)
                 return day >= start && day <= end
             }
@@ -456,7 +469,9 @@ enum ClassGenerator {
         return blackout
     }
 
-    /// Removes blackouts covering `day` and regenerates classes from the timetable.
+    /// Uncovers `day` only: exact-day blackouts are deleted; a multi-day blackout
+    /// covering the day is trimmed/split around it, never deleted whole.
+    /// Regenerates classes from the timetable afterwards.
     @MainActor
     @discardableResult
     static func cancelNoClassesDay(
@@ -466,16 +481,38 @@ enum ClassGenerator {
         calendar: Calendar = .current
     ) -> Bool {
         let dayStart = calendar.startOfDay(for: day)
-        let exactDay = semester.blackoutList.filter {
-            calendar.isDate($0.startDate, inSameDayAs: dayStart)
-                && calendar.isDate($0.endDate, inSameDayAs: dayStart)
-        }
-        let matches = exactDay.isEmpty
-            ? semester.blackoutList.filter { $0.contains(dayStart, calendar: calendar) }
-            : exactDay
-        guard !matches.isEmpty else { return false }
-        for blackout in matches {
-            context.delete(blackout)
+        let covering = semester.blackoutList.filter { $0.contains(dayStart, calendar: calendar) }
+        guard !covering.isEmpty else { return false }
+        for blackout in covering {
+            let start = calendar.startOfDay(for: blackout.startDate)
+            let end = calendar.startOfDay(for: blackout.endDate)
+            let isExactDay = start == dayStart && end == dayStart
+            if isExactDay {
+                context.delete(blackout)
+                continue
+            }
+            // Keep the parts before/after the day; reuse the existing row for the
+            // first surviving part and insert a row for the second.
+            let beforeEnd = calendar.date(byAdding: .day, value: -1, to: dayStart)
+            let afterStart = calendar.date(byAdding: .day, value: 1, to: dayStart)
+            var reused = false
+            if let beforeEnd, start <= beforeEnd {
+                blackout.endDate = beforeEnd
+                reused = true
+            }
+            if let afterStart, afterStart <= end {
+                if reused {
+                    context.insert(Blackout(
+                        startDate: afterStart,
+                        endDate: end,
+                        note: blackout.note,
+                        semester: semester
+                    ))
+                } else {
+                    blackout.startDate = afterStart
+                    blackout.endDate = end
+                }
+            }
         }
         ModelContextSave.save(context, operation: "cancelNoClassesDay")
         regenerateAfterBlackoutChange(semester: semester, in: context)

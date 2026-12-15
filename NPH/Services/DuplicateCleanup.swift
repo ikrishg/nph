@@ -29,7 +29,8 @@ enum ModelContextSave {
 
 enum DuplicateCleanup {
     /// Deletes duplicate ClassInstance rows for the same (subject persistentModelID, start).
-    /// Keeps the row whose status is not `.unmarked` when possible; otherwise keeps the first.
+    /// Keeper priority: claimed > marked > unmarked. A duplicate's claim or mark is
+    /// merged onto the keeper before deletion — marked/claimed data is never lost.
     @MainActor
     static func dedupeClassInstances(in context: ModelContext) {
         let descriptor = FetchDescriptor<ClassInstance>()
@@ -43,14 +44,37 @@ enum DuplicateCleanup {
         }
 
         for (_, group) in buckets where group.count > 1 {
-            let keeper =
-                group.first { $0.status != .unmarked }
-                ?? group.first!
+            guard let keeper = group.min(by: { rank(of: $0) < rank(of: $1) }) else { continue }
             for instance in group where instance.persistentModelID != keeper.persistentModelID {
+                merge(into: keeper, from: instance)
                 context.delete(instance)
             }
         }
 
         ModelContextSave.save(context, operation: "dedupeClassInstances")
+    }
+
+    private static func rank(of instance: ClassInstance) -> Int {
+        if instance.claim != nil { return 0 }
+        if instance.status != .unmarked { return 1 }
+        return 2
+    }
+
+    private static func merge(into keeper: ClassInstance, from duplicate: ClassInstance) {
+        if let claim = duplicate.claim {
+            if keeper.claim == nil {
+                claim.classInstance = keeper
+                keeper.claim = claim
+            } else if let kept = keeper.claim {
+                // Two claims for one slot: keep the keeper's, fold the other's note in.
+                let extra = claim.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !extra.isEmpty, !kept.note.contains(extra) {
+                    kept.note = kept.note.isEmpty ? extra : kept.note + "\n" + extra
+                }
+            }
+        }
+        if keeper.status == .unmarked, duplicate.status != .unmarked {
+            keeper.status = duplicate.status
+        }
     }
 }

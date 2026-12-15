@@ -188,7 +188,8 @@ struct BlackoutsView: View {
                 in: semester,
                 from: start,
                 to: end,
-                in: modelContext
+                in: modelContext,
+                futureOnly: true
             )
         }
 
@@ -214,7 +215,8 @@ struct BlackoutsView: View {
                     from: day,
                     to: day,
                     in: modelContext,
-                    calendar: calendar
+                    calendar: calendar,
+                    futureOnly: true
                 )
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
