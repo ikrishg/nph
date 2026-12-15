@@ -2,9 +2,9 @@ name: Deploy site to GitHub Pages
 
 # GitHub Pages cannot serve a private repo on this account, so the deploy job
 # only runs once the repo is public (see wayfinder ticket on the map issue).
-# DNS for nph.krishg.com must point at GitHub Pages before the flip (CNAME
-# record in Cloudflare: nph -> ikrishg.github.io). Until then, do not expect
-# a deployment; the guard below keeps main green instead of failing.
+# Site is served from the project subpath https://ikrishg.github.io/nph —
+# all site URLs are relative, so no custom domain/CNAME is involved. Until
+# the flip, do not expect a deployment; the guard keeps main green.
 
 on:
   push:

@@ -4,7 +4,7 @@ Personal iPhone attendance tracker for CHRIST (Deemed to be University) students
 
 Mark classes, file claims, and see standing against handbook floors (subject floors often ~75%, aggregate ESE context often ~85%). Data stays on your device with optional private iCloud sync. No accounts, sharing, grades UI, or server of yours.
 
-Site: [nph.krishg.com](https://nph.krishg.com) · App Store: [id6811146182](https://apps.apple.com/app/id6811146182) · Support: [krish@krishg.com](mailto:krish@krishg.com)
+Site: [ikrishg.github.io/nph](https://ikrishg.github.io/nph) · App Store: [id6811146182](https://apps.apple.com/app/id6811146182) · Support: [krish@krishg.com](mailto:krish@krishg.com)
 
 Unofficial. Not affiliated with CHRIST University.
 
@@ -54,7 +54,7 @@ Onboarding: semester → subjects → Mon–Sat timetable → optional mid-semes
 
 ## Marketing site
 
-Static pages under `site/`, deployed by `.github/workflows/pages.yml` to GitHub Pages at nph.krishg.com (custom-domain DNS cutover tracked on the repo's map issue; deploy auto-enables once the repo is public). Listing copy draft: `docs/asc-listing.md`.
+Static pages under `site/`, deployed by `.github/workflows/pages.yml` to GitHub Pages at ikrishg.github.io/nph (deploy auto-enables once the repo is public). Listing copy draft: `docs/asc-listing.md`.
 
 ## License
 
