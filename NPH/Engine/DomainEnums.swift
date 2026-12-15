@@ -64,8 +64,8 @@ enum ClaimStatus: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// Where the medical 75–85 band is evaluated.
-/// TODO: Confirm with department whether medical claims are scoped per-subject or to the semester aggregate.
+/// Where the medical band is evaluated. Department rule (2026-12-16):
+/// aggregate scope — see AttendanceConstants in AttendanceEngine.swift.
 enum BandScope: String, Codable, Sendable {
     case perSubject
     case aggregate

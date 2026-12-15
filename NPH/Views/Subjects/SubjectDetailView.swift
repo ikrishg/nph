@@ -144,6 +144,16 @@ struct SubjectDetailView: View {
     }
 
     private func refresh() {
+        // Medical band is aggregate-scoped: take this subject's result from the
+        // two-pass aggregate computation so detail matches Today/Subjects.
+        if let semester = subject.semester,
+           let index = semester.subjectList.firstIndex(where: { $0.persistentModelID == subject.persistentModelID }) {
+            let results = semester.aggregateAttendance().subjectResults
+            if results.indices.contains(index) {
+                attendance = results[index]
+                return
+            }
+        }
         let aggregateMin = subject.semester?.aggregateMinPercent ?? 85
         attendance = AttendanceEngine.computeSubject(
             subject.asAttendanceInput(),

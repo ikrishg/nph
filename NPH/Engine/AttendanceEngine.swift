@@ -10,13 +10,17 @@ import Foundation
 
 // MARK: - Medical band constants
 
-/// TODO: Confirm `medicalBandLower`/`medicalBandUpper` and `medicalBandScope` against the Christite handbook —
-/// credited/submitted/planned MEDICAL absences count only when base standing is strictly between these values.
+/// Medical-leave band (department rule, user-confirmed 2026-12-16; the public
+/// handbook itself states no numeric band): medical claims are considered only
+/// when the semester AGGREGATE — present + credited co-curricular/extracurricular
+/// claims over total conducted, i.e. Total % = Present/Conducted × 100 with
+/// co-curricular claims added — is strictly between 74.50% and 84.50%
+/// (84.49% at two decimals). Evaluated on the current aggregate, which is the
+/// end-of-semester aggregate as the semester completes.
 enum AttendanceConstants {
-    static let medicalBandLower = 75.0
-    static let medicalBandUpper = 85.0
-    /// Flip to `.aggregate` if medical is evaluated on semester standing instead of per subject.
-    static let medicalBandScope: BandScope = .perSubject
+    static let medicalBandLower = 74.5
+    static let medicalBandUpper = 84.5
+    static let medicalBandScope: BandScope = .aggregate
 }
 
 // MARK: - Inputs
@@ -110,7 +114,7 @@ struct SubjectAttendanceResult: Equatable, Sendable {
     var bestPossibleFraction: Double?
     /// Whether `classesNeededToReachMinimum` can still be met within `remainingHours`.
     var minimumReachable: Bool
-    /// Medical claims (any non-rejected status) excluded because standing is outside 75–85%.
+    /// Medical claims (any non-rejected status) excluded because the aggregate is outside the medical band.
     var medicalExcludedCount: Int
     /// Skips before `N/(T+x)` drops below the binding standing threshold (capped).
     var consistentSkipsRemaining: Int
@@ -665,9 +669,10 @@ enum AttendanceEngine {
     }
 
     static func medicalExcludedText(count: Int) -> String {
-        let lower = Int(AttendanceConstants.medicalBandLower)
-        let upper = Int(AttendanceConstants.medicalBandUpper)
-        return "\(count) medical claim\(count == 1 ? "" : "s") not counted: outside \(lower)-\(upper)%."
+        let lower = String(format: "%.2f", AttendanceConstants.medicalBandLower)
+        // Upper bound is exclusive at 84.50%, i.e. 84.49% at two decimals.
+        let upper = String(format: "%.2f", AttendanceConstants.medicalBandUpper - 0.01)
+        return "\(count) medical claim\(count == 1 ? "" : "s") not counted: aggregate outside \(lower)–\(upper)%."
     }
 
     static func formatDisplayPercent(_ fraction: Double) -> String {

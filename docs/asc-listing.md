@@ -20,7 +20,7 @@ Nil Hours Pending (NPH) is a personal attendance and claims tracker for CHRIST (
 
 Open Today for a large aggregate %, the day heading, and that day’s classes. Jump to past dates when you need to catch up. Subjects sort by lowest standing first, with expected hours and the hours fraction beside the percentage. Claims sit in one newest-first list, with a Needs attention section for planned claims older than five days.
 
-Standing is derived from the classes you mark. Credited, submitted, and planned claims each show as their own line. Subject floors often sit at 75%. Aggregate ESE admission usually needs about 85%. Medical claims only count inside the handbook-oriented 75–85 band.
+Standing is derived from the classes you mark. Credited, submitted, and planned claims each show as their own line. Subject floors often sit at 75%. Aggregate ESE eligibility usually needs about 85%. Medical claims count only when aggregate attendance is above 74.50% and below 84.50%.
 
 Set up once: semester, course codes, Mon–Sat timetable. Mid-semester, you can enter hours present / total instead of backfilling every past hour. Blackout ranges cover holidays and exam weeks. Cancelled hours are deleted.
 
