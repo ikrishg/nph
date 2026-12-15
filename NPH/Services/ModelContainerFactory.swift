@@ -161,11 +161,19 @@ enum ModelContainerFactory {
 
     /// Explicit user choice: move the unopenable store aside (a copy already
     /// exists from the recovery entry) and open a fresh empty store.
+    /// Opens LOCAL-ONLY: attaching CloudKit here would immediately re-download
+    /// the previously synced dataset into the "fresh" store, resurrecting the
+    /// discarded semester. (A later launch will attach CloudKit again; full
+    /// zone purge is out of scope — see ticket #12 notes.)
     @MainActor
     static func startFresh() -> ModelContainer? {
-        moveStoreAside()
+        guard moveStoreAside() else {
+            // Partial move would orphan WAL/SHM beside a fresh DB — stay in recovery.
+            log.fault("Start Fresh aborted: could not move all store files aside.")
+            return nil
+        }
         do {
-            let container = try attemptOpen(cloudKit: true)
+            let container = try attemptOpen(cloudKit: false)
             openState = .ready
             _shared = container
             return container
@@ -211,8 +219,13 @@ enum ModelContainerFactory {
     }
 
     /// Copies store files to timestamped backups; originals stay in place.
+    /// Skips re-copying when an equal-size backup already exists, so repeated
+    /// failed launches don't fill the disk with identical copies.
     private static func copyStoreAside() -> URL? {
         let fm = FileManager.default
+        if let existing = existingBackup(matching: storeURL) {
+            return existing
+        }
         var primaryBackup: URL?
         for url in storeFiles {
             guard fm.fileExists(atPath: url.path) else { continue }
@@ -229,14 +242,35 @@ enum ModelContainerFactory {
     }
 
     /// Moves store files aside. Only called from startFresh(), after the user
-    /// explicitly chooses to discard the unopenable store.
-    private static func moveStoreAside() {
+    /// explicitly chooses to discard the unopenable store. Returns false if
+    /// any existing file could not be moved (partial moves corrupt WAL pairs).
+    private static func moveStoreAside() -> Bool {
         let fm = FileManager.default
+        var allMoved = true
         for url in storeFiles {
             guard fm.fileExists(atPath: url.path) else { continue }
             let backup = uniqueBackupURL(for: url)
-            try? fm.moveItem(at: url, to: backup)
-            log.warning("Moved \(url.lastPathComponent, privacy: .public) → \(backup.lastPathComponent, privacy: .public)")
+            do {
+                try fm.moveItem(at: url, to: backup)
+                log.warning("Moved \(url.lastPathComponent, privacy: .public) → \(backup.lastPathComponent, privacy: .public)")
+            } catch {
+                allMoved = false
+                log.error("Failed to move \(url.lastPathComponent, privacy: .public) aside: \(error.localizedDescription, privacy: .public)")
+            }
         }
+        return allMoved
+    }
+
+    /// Existing backup copy of `url` with identical size, if one was already made.
+    private static func existingBackup(matching url: URL) -> URL? {
+        let fm = FileManager.default
+        guard let size = try? fm.attributesOfItem(atPath: url.path)[.size] as? Int,
+              let names = try? fm.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        else { return nil }
+        let prefix = url.lastPathComponent + ".backup-"
+        return names
+            .filter { $0.hasPrefix(prefix) }
+            .map { url.deletingLastPathComponent().appendingPathComponent($0) }
+            .first { (try? fm.attributesOfItem(atPath: $0.path)[.size] as? Int) == size }
     }
 }

@@ -10,6 +10,7 @@ import SwiftData
 struct NPHApp: App {
     @State private var sharedModelContainer: ModelContainer
     @State private var needsRecovery: Bool
+    @State private var recoveryBackupURL: URL?
 
     init() {
         let args = ProcessInfo.processInfo.arguments
@@ -25,8 +26,14 @@ struct NPHApp: App {
         }
         _sharedModelContainer = State(initialValue: container)
         // Preview/screenshot containers are in-memory by design, never recovery.
-        _needsRecovery = State(initialValue: !wantsScreenshots && !wantsTwoSemesters
-            && ModelContainerFactory.openState != .ready)
+        let inRecovery = !wantsScreenshots && !wantsTwoSemesters
+            && ModelContainerFactory.openState != .ready
+        _needsRecovery = State(initialValue: inRecovery)
+        if inRecovery, case .recoveryRequired(let backupURL) = ModelContainerFactory.openState {
+            _recoveryBackupURL = State(initialValue: backupURL)
+        } else {
+            _recoveryBackupURL = State(initialValue: nil)
+        }
         NotificationScheduler.shared.configure()
     }
 
@@ -34,6 +41,7 @@ struct NPHApp: App {
         WindowGroup {
             if needsRecovery {
                 StoreRecoveryView(
+                    hasBackupCopy: recoveryBackupURL != nil,
                     onRetry: {
                         if let container = ModelContainerFactory.retryOpen() {
                             sharedModelContainer = container
@@ -69,6 +77,7 @@ struct NPHApp: App {
 /// is untouched and a backup copy was made; nothing is discarded unless the
 /// user explicitly chooses Start Fresh.
 private struct StoreRecoveryView: View {
+    var hasBackupCopy: Bool
     var onRetry: () -> Void
     var onStartFresh: () -> Void
 
@@ -78,7 +87,9 @@ private struct StoreRecoveryView: View {
         ContentUnavailableView {
             Label("Couldn't Open Your Data", systemImage: "externaldrive.badge.exclamationmark")
         } description: {
-            Text("Your attendance store couldn't be opened. A backup copy was kept, untouched. Try again, or start fresh with an empty semester.")
+            Text(hasBackupCopy
+                ? "Your attendance store couldn't be opened. A backup copy was kept, untouched. Try again, or start fresh with an empty semester."
+                : "Your attendance store couldn't be opened. Try again, or start fresh with an empty semester.")
         } actions: {
             Button("Try Again", action: onRetry)
                 .buttonStyle(.borderedProminent)

@@ -77,14 +77,21 @@ struct BlackoutsView: View {
         .sheet(isPresented: $showForm) {
             NavigationStack {
                 Form {
-                    DatePicker("Starts", selection: $rangeStart, displayedComponents: .date)
-                    DatePicker(
-                        "Ends",
-                        selection: $rangeEnd,
-                        in: rangeStart...,
-                        displayedComponents: .date
-                    )
-                    TextField("Note", text: $note)
+                    Section {
+                        DatePicker("Starts", selection: $rangeStart, displayedComponents: .date)
+                        DatePicker(
+                            "Ends",
+                            selection: $rangeEnd,
+                            in: rangeStart...,
+                            displayedComponents: .date
+                        )
+                        TextField("Note", text: $note)
+                    } footer: {
+                        if rangeOverlapsExisting {
+                            Text("This range overlaps another blackout.")
+                                .foregroundStyle(.red)
+                        }
+                    }
                 }
                 .navigationTitle(formTitle)
                 .toolbar {
@@ -95,6 +102,7 @@ struct BlackoutsView: View {
                         Button(editingBlackout == nil ? "Add" : "Save") { saveForm() }
                             .disabled(
                                 rangeEnd < rangeStart
+                                    || rangeOverlapsExisting
                                     || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             )
                     }
@@ -108,6 +116,19 @@ struct BlackoutsView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Inclusive day-range overlap with another blackout (excluding the one being edited).
+    private var rangeOverlapsExisting: Bool {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: rangeStart)
+        let end = calendar.startOfDay(for: rangeEnd)
+        return semester.blackoutList.contains { other in
+            guard other.persistentModelID != editingBlackout?.persistentModelID else { return false }
+            let otherStart = calendar.startOfDay(for: other.startDate)
+            let otherEnd = calendar.startOfDay(for: other.endDate)
+            return start <= otherEnd && otherStart <= end
         }
     }
 

@@ -252,6 +252,8 @@ enum AttendanceMarking {
     /// Marks many classes with one save and one notification reschedule.
     @MainActor
     static func markAll(_ instances: [ClassInstance], status: AttendanceStatus, in context: ModelContext) {
+        // Never write into the ephemeral container during store recovery.
+        guard ModelContainerFactory.openState == .ready else { return }
         for instance in instances {
             instance.status = status
             if status != .absent, let claim = instance.claim {
@@ -265,6 +267,7 @@ enum AttendanceMarking {
 
     @MainActor
     static func mark(_ instance: ClassInstance, status: AttendanceStatus, in context: ModelContext) {
+        guard ModelContainerFactory.openState == .ready else { return }
         instance.status = status
         if status != .absent {
             if let claim = instance.claim {

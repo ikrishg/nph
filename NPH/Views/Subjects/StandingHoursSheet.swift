@@ -14,13 +14,6 @@ enum StandingHoursSummary {
         return (present, total)
     }
 
-    @MainActor
-    static func clear(for subject: Subject, in context: ModelContext) {
-        for existing in subject.classList where existing.origin == .summary {
-            context.delete(existing)
-        }
-        ModelContextSave.save(context, operation: "StandingHoursSummary.clear")
-    }
 }
 
 struct StandingHoursSheet: View {
@@ -37,7 +30,8 @@ struct StandingHoursSheet: View {
     private var parsedTotal: Int? { Int(totalText.trimmingCharacters(in: .whitespaces)) }
 
     private var saveEnabled: Bool {
-        guard let total = parsedTotal, total >= 0, let present = parsedPresent, present >= 0 else {
+        guard let total = parsedTotal, total >= 0, total <= 5000,
+              let present = parsedPresent, present >= 0 else {
             return false
         }
         return present <= total
@@ -85,17 +79,15 @@ struct StandingHoursSheet: View {
 
     private func save() {
         guard let total = parsedTotal, let present = parsedPresent else { return }
-        StandingHoursSummary.clear(for: subject, in: modelContext)
-        if total > 0 {
-            let anchor = subject.semester?.startDate ?? .now
-            _ = ClassGenerator.addSummaryStanding(
-                for: subject,
-                presentHours: present,
-                totalHours: total,
-                anchorDay: anchor,
-                in: modelContext
-            )
-        }
+        // addSummaryStanding clears + inserts in a single save (total 0 clears).
+        let anchor = subject.semester?.startDate ?? .now
+        _ = ClassGenerator.addSummaryStanding(
+            for: subject,
+            presentHours: present,
+            totalHours: total,
+            anchorDay: anchor,
+            in: modelContext
+        )
         NotificationScheduler.shared.reschedule(in: modelContext)
         onDone()
         dismiss()

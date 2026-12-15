@@ -76,6 +76,49 @@ struct DuplicateCleanupTests {
         #expect(remaining.first?.claim?.note == "clinic")
     }
 
+    @Test func tieBreakIsDeterministicAbsentBeatsPresent() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let subject = makeSubject(in: context)
+        let calendar = Calendar(identifier: .gregorian)
+        let start = calendar.date(from: DateComponents(year: 2026, month: 1, day: 12, hour: 9))!
+
+        // Present inserted first: fetch-order luck must not decide the keeper.
+        let present = row(subject: subject, start: start, status: .present, in: context)
+        let absent = row(subject: subject, start: start, status: .absent, in: context)
+        try context.save()
+
+        DuplicateCleanup.dedupeClassInstances(in: context)
+
+        #expect(subject.classList.count == 1)
+        #expect(subject.classList.first?.persistentModelID == absent.persistentModelID)
+        #expect(subject.classList.first?.persistentModelID != present.persistentModelID)
+    }
+
+    @Test func creditedClaimBeatsPlannedClaimRegardlessOfOrder() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let subject = makeSubject(in: context)
+        let calendar = Calendar(identifier: .gregorian)
+        let start = calendar.date(from: DateComponents(year: 2026, month: 1, day: 12, hour: 9))!
+
+        let plannedRow = row(subject: subject, start: start, status: .absent, in: context)
+        let creditedRow = row(subject: subject, start: start, status: .absent, in: context)
+        let planned = Claim(type: .extracurricular, status: .planned, note: "planned note", classInstance: plannedRow)
+        let credited = Claim(type: .medical, status: .credited, note: "credited note", classInstance: creditedRow)
+        context.insert(planned)
+        context.insert(credited)
+        plannedRow.claim = planned
+        creditedRow.claim = credited
+        try context.save()
+
+        DuplicateCleanup.dedupeClassInstances(in: context)
+
+        #expect(subject.classList.count == 1)
+        #expect(subject.classList.first?.claim?.status == ClaimStatus.credited)
+        #expect(subject.classList.first?.claim?.persistentModelID == credited.persistentModelID)
+    }
+
     @Test func presentMarkIsNotAdoptedOntoClaimedKeeper() throws {
         let container = makeContainer() // retained: mainContext alone releases the container
         let context = container.mainContext
