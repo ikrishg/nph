@@ -311,19 +311,36 @@ enum AttendanceEngine {
             standingThreshold = subject.minPercentWithClaims
         }
 
-        let classesNeeded: Int?
-        if standingPercent < standingThreshold {
-            classesNeeded = classesNeededToReach(
+        // Both floors must hold: without-claims (present only) AND with-claims
+        // (present+planned). The with-floor still binds even when a lower
+        // without-claims floor is configured — needed is the max of both gaps.
+        var neededCandidates: [Int] = []
+        if standingPercent < standingThreshold - 1e-9 {
+            neededCandidates.append(classesNeededToReach(
                 presentPlusCredited: standingNumerator,
                 total: total,
                 minPercent: standingThreshold
-            )
-        } else {
-            classesNeeded = nil
+            ))
         }
+        if let withoutMin = subject.minPercentWithoutClaims, withoutMin < subject.minPercentWithClaims {
+            let withPercent = withPlanned * 100.0
+            if withPercent < subject.minPercentWithClaims - 1e-9 {
+                neededCandidates.append(classesNeededToReach(
+                    presentPlusCredited: presentWithPlannedCount,
+                    total: total,
+                    minPercent: subject.minPercentWithClaims
+                ))
+            }
+        }
+        let classesNeeded: Int? = neededCandidates.isEmpty ? nil : neededCandidates.max()
 
         let afterMiss = Double(standingNumerator) / Double(total + 1) * 100.0
-        let isOnTheEdge = standingPercent >= standingThreshold && afterMiss < standingThreshold
+        let afterMissWith = Double(presentWithPlannedCount) / Double(total + 1) * 100.0
+        let onEdgePrimary = standingPercent >= standingThreshold - 1e-9 && afterMiss < standingThreshold - 1e-9
+        let onEdgeWithFloor = (subject.minPercentWithoutClaims ?? .greatestFiniteMagnitude) < subject.minPercentWithClaims
+            && withPlanned * 100.0 >= subject.minPercentWithClaims - 1e-9
+            && afterMissWith < subject.minPercentWithClaims - 1e-9
+        let isOnTheEdge = onEdgePrimary || onEdgeWithFloor
 
         let medicalExcludedCount = medicalApplies
             ? 0
@@ -339,9 +356,13 @@ enum AttendanceEngine {
         }
 
         let minimumReachable: Bool
-        if let needed = classesNeeded, needed > 0, needed != Int.max {
+        if classesNeeded == Int.max {
+            // Needed==Int.max means the floor is mathematically unreachable
+            // (e.g. a 100% floor with any absence) — never report reachable.
+            minimumReachable = false
+        } else if let needed = classesNeeded, needed > 0 {
             minimumReachable = needed <= conductedRemaining
-                && (bestPossibleFraction.map { $0 * 100.0 >= standingThreshold } ?? false)
+                && (bestPossibleFraction.map { $0 * 100.0 + 1e-9 >= standingThreshold } ?? false)
         } else {
             minimumReachable = true
         }
@@ -544,7 +565,11 @@ enum AttendanceEngine {
         absencesCounted: Int,
         binding: BindingConstraint
     ) -> SkipBudget {
-        let allowed = Int(floor(Double(expectedHours) * (1.0 - minPercent / 100.0)))
+        // Epsilon: exact-integer allowances must not floor one low from FP
+        // error (100 × (1−0.8) = 19.999999999999996 → 19 instead of 20).
+        let clampedMin = minPercent.isFinite ? min(max(minPercent, 0), 100) : 100
+        let raw = Double(max(0, expectedHours)) * (1.0 - clampedMin / 100.0)
+        let allowed = Int(floor(raw + 1e-9))
         let remaining = allowed - absencesCounted
         return SkipBudget(
             remaining: remaining,
@@ -561,9 +586,10 @@ enum AttendanceEngine {
         total: Int,
         minPercent: Double
     ) -> Int {
+        guard total > 0, minPercent.isFinite else { return 0 }
         let m = minPercent / 100.0
         guard m < 1.0 else {
-            if presentPlusCredited >= total, total > 0, Double(presentPlusCredited) / Double(total) >= 1.0 {
+            if presentPlusCredited >= total, Double(presentPlusCredited) / Double(total) >= 1.0 {
                 return 0
             }
             return Int.max
@@ -571,12 +597,16 @@ enum AttendanceEngine {
         let p = Double(presentPlusCredited)
         let t = Double(total)
         let current = p / t * 100.0
-        if current >= minPercent { return 0 }
+        if current + 1e-9 >= minPercent { return 0 }
 
         let numerator = m * t - p
         let denominator = 1.0 - m
         let raw = numerator / denominator
-        return Int(ceil(raw - 1e-12))
+        guard raw.isFinite else { return Int.max }
+        if raw > 1e15 { return Int.max }
+        // Relative epsilon: exact-integer raw values must not ceil one high
+        // from FP error that grows with magnitude (3609.0000000000014 → 3609).
+        return Int(ceil(raw - 1e-9 * max(1.0, abs(raw))))
     }
 
     /// Projected standing after skipping future classes — numerator fixed, denominator grows.
@@ -585,15 +615,21 @@ enum AttendanceEngine {
         total: Int,
         skips: Int
     ) -> Double {
-        let denominator = total + max(0, skips)
+        let added = max(0, skips)
+        guard total <= Int.max - added else { return 0 }
+        let denominator = total + added
         guard denominator > 0 else { return 0 }
         return Double(standingPresent) / Double(denominator)
     }
 
     /// Truncate toward zero for display — never round in the user's favour.
     static func displayPercent(_ fraction: Double, decimals: Int = 1) -> Double {
-        let factor = pow(10.0, Double(decimals))
-        return floor(fraction * 100.0 * factor) / factor
+        guard fraction.isFinite else { return 0 }
+        let clampedDecimals = min(max(decimals, 0), 10)
+        let factor = pow(10.0, Double(clampedDecimals))
+        // Epsilon: exact-tenth ratios (29/100 → 289.99999999999994 scaled)
+        // must display 29.0, not 28.9. Still never rounds up beyond FP noise.
+        return floor(fraction * 100.0 * factor + 1e-9) / factor
     }
 
     /// Max skips while `N/(T+x)` stays at or above `minPercent`, capped by budget and remaining hours.
@@ -604,11 +640,12 @@ enum AttendanceEngine {
         expectedHoursBudget: Int,
         remainingHours: Int
     ) -> Int {
-        guard total > 0, minPercent > 0, minPercent < 100 else { return 0 }
+        guard total > 0, minPercent > 0, minPercent < 100, minPercent.isFinite else { return 0 }
         let m = minPercent / 100.0
         let raw = Double(standingPresent) / m - Double(total)
-        var x = max(0, Int(floor(raw + 1e-12)))
-        x = min(x, expectedHoursBudget, remainingHours)
+        guard raw.isFinite else { return 0 }
+        var x = max(0, Int(floor(raw + 1e-9)))
+        x = min(x, max(0, expectedHoursBudget), max(0, remainingHours))
         return x
     }
 
@@ -639,7 +676,7 @@ enum AttendanceEngine {
             medicalSecondary = nil
         }
 
-        if standingPercent < minPercent {
+        if standingPercent + 1e-9 < minPercent {
             let needed = classesNeededToReach(
                 presentPlusCredited: standingPresent,
                 total: total,
@@ -647,7 +684,7 @@ enum AttendanceEngine {
             )
             let reachable = needed <= remaining
                 && needed != Int.max
-                && (best.map { $0 * 100.0 >= minPercent } ?? false)
+                && (best.map { $0 * 100.0 + 1e-9 >= minPercent } ?? false)
             if !reachable {
                 let bestDisplay = formatDisplayPercent(best ?? 0)
                 return ESEEligibilityText(
