@@ -19,6 +19,11 @@ struct BulkFileClaimView: View {
     @State private var note = ""
     @State private var saveFailed = false
 
+    private var isDirty: Bool {
+        type != .extracurricular || status != .planned
+            || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private var eventNameSuggestions: [String] {
         ClaimsView.recentEventNames(from: allClaims, limit: 5)
     }
@@ -52,7 +57,7 @@ struct BulkFileClaimView: View {
                                         note = suggestion
                                     }
                                     .buttonStyle(.bordered)
-                                    .controlSize(.small)
+                                    .frame(minHeight: 44)
                                 }
                             }
                         }
@@ -68,6 +73,7 @@ struct BulkFileClaimView: View {
             }
             .navigationTitle("File claims")
             .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(isDirty)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

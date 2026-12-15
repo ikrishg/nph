@@ -18,6 +18,14 @@ struct FileClaimView: View {
     @State private var note = ""
     @State private var saveFailed = false
     @State private var confirmRemoveGroup = false
+    // Snapshot of values as loaded, for swipe-dismiss data-loss guard.
+    @State private var loadedType: ClaimType = .extracurricular
+    @State private var loadedStatus: ClaimStatus = .planned
+    @State private var loadedNote = ""
+
+    private var isDirty: Bool {
+        type != loadedType || status != loadedStatus || note != loadedNote
+    }
 
     init(instance: ClassInstance) {
         self.instances = [instance]
@@ -86,7 +94,7 @@ struct FileClaimView: View {
                                         note = suggestion
                                     }
                                     .buttonStyle(.bordered)
-                                    .controlSize(.small)
+                                    .frame(minHeight: 44)
                                 }
                             }
                         }
@@ -99,11 +107,7 @@ struct FileClaimView: View {
                 if isEditingExisting {
                     Section {
                         Button("Remove claim", role: .destructive) {
-                            if isGroup {
-                                confirmRemoveGroup = true
-                            } else {
-                                removeClaims()
-                            }
+                            confirmRemoveGroup = true
                         }
                     }
                 }
@@ -126,12 +130,13 @@ struct FileClaimView: View {
                         .disabled(instances.isEmpty)
                 }
             }
+            .interactiveDismissDisabled(isDirty)
             .confirmationDialog(
-                "Remove \(instances.count) claims?",
+                removeDialogTitle,
                 isPresented: $confirmRemoveGroup,
                 titleVisibility: .visible
             ) {
-                Button("Remove \(instances.count) claims", role: .destructive) {
+                Button(removeDialogTitle, role: .destructive) {
                     removeClaims()
                 }
                 Button("Cancel", role: .cancel) {}
@@ -140,6 +145,10 @@ struct FileClaimView: View {
                 loadExistingValues()
             }
         }
+    }
+
+    private var removeDialogTitle: String {
+        isGroup ? "Remove \(instances.count) claims?" : "Remove claim?"
     }
 
     private var navigationTitle: String {
@@ -164,10 +173,14 @@ struct FileClaimView: View {
     }
 
     private func loadExistingValues() {
-        guard let existing = primary?.claim else { return }
-        type = existing.type
-        status = existing.status
-        note = existing.note
+        if let existing = primary?.claim {
+            type = existing.type
+            status = existing.status
+            note = existing.note
+        }
+        loadedType = type
+        loadedStatus = status
+        loadedNote = note
     }
 
     private func save() {

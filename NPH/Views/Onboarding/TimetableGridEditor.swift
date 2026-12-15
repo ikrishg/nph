@@ -300,7 +300,7 @@ struct TimetableBlockDetailView: View {
     private func footerText(for block: TimetableBlockDraft) -> String {
         let span = block.endMinutes - block.startMinutes
         let count = block.expandedStarts().count
-        var text = "\(count) class\(count == 1 ? "" : "es"), \(ClassDuration.minutes) minutes each."
+        var text = "\(count) class\(count == 1 ? "" : "es")."
         let leftover = span - count * ClassDuration.minutes
         if leftover > 0 {
             text += " The last \(leftover) minutes are not a full class and are ignored."

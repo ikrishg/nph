@@ -14,6 +14,7 @@ struct EditTimetableView: View {
     var onDone: () -> Void = {}
 
     @State private var blocks: [TimetableBlockDraft] = []
+    @State private var loadedBlocks: [TimetableBlockDraft] = []
     @State private var openBlockID: UUID?
 
     private var subjects: [Subject] {
@@ -35,11 +36,12 @@ struct EditTimetableView: View {
                 Section {
                     EmptyView()
                 } footer: {
-                    Text("Each day can have different times. A block like 09:45–13:45 becomes four \(ClassDuration.minutes)-minute classes. Saving rebuilds future generated classes; past marked rows stay.")
+                    Text("Each day can have different times. A block like 09:45–13:45 becomes four classes. Saving rebuilds future generated classes; past marked rows stay.")
                 }
             }
             .timetableBlockEditing(subjects: subjects, blocks: $blocks, openBlockID: $openBlockID)
             .navigationTitle("Timetable")
+            .interactiveDismissDisabled(blocks != loadedBlocks)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -51,6 +53,7 @@ struct EditTimetableView: View {
             }
             .onAppear {
                 blocks = TimetablePersistence.loadBlocks(from: semester)
+                loadedBlocks = blocks
             }
         }
     }

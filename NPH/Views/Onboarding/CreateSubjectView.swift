@@ -38,6 +38,7 @@ struct CreateSubjectView: View {
                 )
             }
             .navigationTitle("Add Subject")
+            .interactiveDismissDisabled(draft != SubjectFormDraft())
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
