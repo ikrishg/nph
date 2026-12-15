@@ -46,7 +46,7 @@ enum DuplicateCleanup {
         for (_, group) in buckets where group.count > 1 {
             guard let keeper = group.min(by: { rank(of: $0) < rank(of: $1) }) else { continue }
             for instance in group where instance.persistentModelID != keeper.persistentModelID {
-                merge(into: keeper, from: instance)
+                merge(into: keeper, from: instance, in: context)
                 context.delete(instance)
             }
         }
@@ -54,22 +54,64 @@ enum DuplicateCleanup {
         ModelContextSave.save(context, operation: "dedupeClassInstances")
     }
 
-    private static func rank(of instance: ClassInstance) -> Int {
-        if instance.claim != nil { return 0 }
-        if instance.status != .unmarked { return 1 }
-        return 2
+    /// Deterministic keeper ranking (lower is better). Fetch order must never
+    /// decide which duplicate survives — CloudKit can merge two devices' marks
+    /// for the same slot, and an arbitrary pick silently flips attendance.
+    /// claim tier: credited/submitted/planned claim < rejected claim < none;
+    /// then absent < present < unmarked; then manual < generated < summary.
+    private static func rank(of instance: ClassInstance) -> (Int, Int, Int) {
+        let claimTier: Int
+        switch instance.claim?.status {
+        case .credited, .submitted, .planned: claimTier = 0
+        case .rejected: claimTier = 1
+        case nil: claimTier = 2
+        }
+        let statusTier: Int
+        switch instance.status {
+        case .absent: statusTier = 0
+        case .present: statusTier = 1
+        case .unmarked: statusTier = 2
+        }
+        let originTier: Int
+        switch instance.origin {
+        case .manual: originTier = 0
+        case .generated: originTier = 1
+        case .summary: originTier = 2
+        }
+        return (claimTier, statusTier, originTier)
     }
 
-    private static func merge(into keeper: ClassInstance, from duplicate: ClassInstance) {
+    private static func claimTier(of claim: Claim) -> Int {
+        switch claim.status {
+        case .credited: return 0
+        case .submitted: return 1
+        case .planned: return 2
+        case .rejected: return 3
+        }
+    }
+
+    private static func merge(into keeper: ClassInstance, from duplicate: ClassInstance, in context: ModelContext) {
         if let claim = duplicate.claim {
             if keeper.claim == nil {
                 claim.classInstance = keeper
                 keeper.claim = claim
             } else if let kept = keeper.claim {
-                // Two claims for one slot: keep the keeper's, fold the other's note in.
-                let extra = claim.note.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !extra.isEmpty, !kept.note.contains(extra) {
-                    kept.note = kept.note.isEmpty ? extra : kept.note + "\n" + extra
+                if claimTier(of: claim) < claimTier(of: kept) {
+                    // Duplicate's claim outranks the keeper's: swap, folding the
+                    // replaced claim's note in and deleting that orphaned claim.
+                    let extra = kept.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !extra.isEmpty, !claim.note.contains(extra) {
+                        claim.note = claim.note.isEmpty ? extra : claim.note + "\n" + extra
+                    }
+                    claim.classInstance = keeper
+                    keeper.claim = claim
+                    context.delete(kept)
+                } else {
+                    // Two claims for one slot: keep the keeper's, fold the other's note in.
+                    let extra = claim.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !extra.isEmpty, !kept.note.contains(extra) {
+                        kept.note = kept.note.isEmpty ? extra : kept.note + "\n" + extra
+                    }
                 }
             }
         }

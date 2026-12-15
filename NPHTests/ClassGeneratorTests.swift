@@ -399,6 +399,112 @@ struct ClassGeneratorFaultFixTests {
         #expect(remaining.contains { $0.contains(day(2026, 1, 12), calendar: calendar) })
     }
 
+    @Test func reconcileSkipsSubjectWithNoSlots() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let subject = makeSubject(in: context)
+        guard let semester = subject.semester else {
+            Issue.record("fixture semester missing")
+            return
+        }
+        // Future unmarked generated rows but NO timetable slots: reconcile must
+        // leave them alone (slots may simply not have synced from CloudKit yet).
+        let future = ClassInstance(
+            start: day(2026, 1, 20, hour: 9),
+            end: day(2026, 1, 20, hour: 10),
+            status: .unmarked,
+            origin: .generated,
+            subject: subject
+        )
+        context.insert(future)
+        try context.save()
+
+        let result = ClassGenerator.reconcileFuture(
+            semester: semester,
+            in: context,
+            now: day(2026, 1, 15),
+            calendar: calendar
+        )
+
+        #expect(result.deleted == 0)
+        #expect(subject.classList.contains { $0.persistentModelID == future.persistentModelID })
+    }
+
+    @Test func addManualDoesNotDuplicateExistingStart() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let subject = makeSubject(in: context)
+        let start = day(2026, 1, 12, hour: 9)
+        let end = day(2026, 1, 12, hour: 10)
+
+        let first = ClassGenerator.addManual(for: subject, start: start, end: end, in: context)
+        let second = ClassGenerator.addManual(for: subject, start: start, end: end, in: context)
+
+        #expect(second.persistentModelID == first.persistentModelID)
+        #expect(subject.classList.count == 1)
+    }
+
+    @Test func applyNoClassesDaySplitsCoveringMultiDayBlackout() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let subject = makeSubject(in: context)
+        guard let semester = subject.semester else {
+            Issue.record("fixture semester missing")
+            return
+        }
+        let covering = Blackout(
+            startDate: day(2026, 1, 10),
+            endDate: day(2026, 1, 12),
+            note: "Exam week",
+            semester: semester
+        )
+        context.insert(covering)
+        try context.save()
+
+        _ = ClassGenerator.applyNoClassesDay(
+            semester: semester,
+            day: day(2026, 1, 11),
+            note: "Holiday",
+            in: context,
+            calendar: calendar
+        )
+
+        let ranges = semester.blackoutList
+            .map { (start: calendar.startOfDay(for: $0.startDate), end: calendar.startOfDay(for: $0.endDate)) }
+            .sorted { $0.start < $1.start }
+        #expect(ranges.count == 3)
+        #expect(ranges[0].start == day(2026, 1, 10) && ranges[0].end == day(2026, 1, 10))
+        #expect(ranges[1].start == day(2026, 1, 11) && ranges[1].end == day(2026, 1, 11))
+        #expect(ranges[2].start == day(2026, 1, 12) && ranges[2].end == day(2026, 1, 12))
+    }
+
+    @Test func summaryStandingCapRejectsAbsurdTotals() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let subject = makeSubject(in: context)
+        _ = ClassGenerator.addSummaryStanding(
+            for: subject,
+            presentHours: 40,
+            totalHours: 50,
+            anchorDay: day(2026, 1, 5),
+            in: context,
+            calendar: calendar
+        )
+        #expect(subject.classList.filter { $0.origin == .summary }.count == 50)
+
+        let inserted = ClassGenerator.addSummaryStanding(
+            for: subject,
+            presentHours: 999_999,
+            totalHours: 999_999,
+            anchorDay: day(2026, 1, 5),
+            in: context,
+            calendar: calendar
+        )
+        // Rejected before touching existing standing rows.
+        #expect(inserted == 0)
+        #expect(subject.classList.filter { $0.origin == .summary }.count == 50)
+    }
+
     @Test func deleteUnmarkedGeneratedFutureOnlyKeepsPastRows() throws {
         let container = makeContainer() // retained: mainContext alone releases the container
         let context = container.mainContext

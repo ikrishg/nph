@@ -316,23 +316,26 @@ enum ClassGenerator {
 
         for subject in semester.subjectList {
             let weekly = grouped[subject.persistentModelID]?.map(\.asWeeklySlot) ?? []
-            let proposedKeys: Set<TimeInterval>
-            if let window = generationWindow(for: subject, semester: semester, calendar: calendar),
-               !weekly.isEmpty {
-                proposedKeys = Set(
-                    proposedStarts(
-                        slots: weekly,
-                        rangeStart: window.start,
-                        rangeEnd: window.end,
-                        filter: .futureOnly,
-                        blackouts: blackouts,
-                        now: now,
-                        calendar: calendar
-                    ).map(\.start.timeIntervalSince1970)
-                )
-            } else {
-                proposedKeys = []
-            }
+            // Safety: a subject with no slots (yet) or no generation window is
+            // left completely alone. Treating "no proposals" as "delete every
+            // future row" would wipe a subject whose slots simply have not
+            // synced from CloudKit yet (reconcile runs semester-wide from
+            // single-subject edits). Orphaned rows stay deletable by hand.
+            guard !weekly.isEmpty,
+                  let window = generationWindow(for: subject, semester: semester, calendar: calendar)
+            else { continue }
+
+            let proposedKeys = Set(
+                proposedStarts(
+                    slots: weekly,
+                    rangeStart: window.start,
+                    rangeEnd: window.end,
+                    filter: .futureOnly,
+                    blackouts: blackouts,
+                    now: now,
+                    calendar: calendar
+                ).map(\.start.timeIntervalSince1970)
+            )
 
             let stale = subject.classList.filter { instance in
                 guard isDeletableFutureGenerated(instance, now: now) else { return false }
@@ -343,21 +346,18 @@ enum ClassGenerator {
                 deleted += 1
             }
 
-            if let window = generationWindow(for: subject, semester: semester, calendar: calendar),
-               !weekly.isEmpty {
-                let result = generate(
-                    for: subject,
-                    slots: weekly,
-                    rangeStart: window.start,
-                    rangeEnd: window.end,
-                    filter: .futureOnly,
-                    blackouts: blackouts,
-                    in: context,
-                    now: now,
-                    calendar: calendar
-                )
-                inserted += result.inserted
-            }
+            let result = generate(
+                for: subject,
+                slots: weekly,
+                rangeStart: window.start,
+                rangeEnd: window.end,
+                filter: .futureOnly,
+                blackouts: blackouts,
+                in: context,
+                now: now,
+                calendar: calendar
+            )
+            inserted += result.inserted
         }
 
         ModelContextSave.save(context, operation: "reconcileFuture")
@@ -454,6 +454,11 @@ enum ClassGenerator {
             ModelContextSave.save(context, operation: "applyNoClassesDay:update")
             return existing
         }
+        // A covering multi-day blackout must not gain a second overlapping
+        // exact-day row: trim/split it around the day first, then insert.
+        for covering in semester.blackoutList.filter({ $0.contains(dayStart, calendar: calendar) }) {
+            trimBlackoutAroundDay(covering, dayStart: dayStart, semester: semester, in: context, calendar: calendar)
+        }
         let blackout = Blackout(
             startDate: dayStart,
             endDate: dayStart,
@@ -494,32 +499,47 @@ enum ClassGenerator {
                 context.delete(blackout)
                 continue
             }
-            // Keep the parts before/after the day; reuse the existing row for the
-            // first surviving part and insert a row for the second.
-            let beforeEnd = calendar.date(byAdding: .day, value: -1, to: dayStart)
-            let afterStart = calendar.date(byAdding: .day, value: 1, to: dayStart)
-            var reused = false
-            if let beforeEnd, start <= beforeEnd {
-                blackout.endDate = beforeEnd
-                reused = true
-            }
-            if let afterStart, afterStart <= end {
-                if reused {
-                    context.insert(Blackout(
-                        startDate: afterStart,
-                        endDate: end,
-                        note: blackout.note,
-                        semester: semester
-                    ))
-                } else {
-                    blackout.startDate = afterStart
-                    blackout.endDate = end
-                }
-            }
+            trimBlackoutAroundDay(blackout, dayStart: dayStart, semester: semester, in: context, calendar: calendar)
         }
         ModelContextSave.save(context, operation: "cancelNoClassesDay")
         regenerateAfterBlackoutChange(semester: semester, in: context)
         return true
+    }
+
+    /// Trims a blackout covering `dayStart` so the day itself is uncovered,
+    /// keeping the parts before/after it (reusing the row for the first part,
+    /// inserting a row for the second). Exact-day blackouts are untouched —
+    /// callers delete or keep those explicitly.
+    private static func trimBlackoutAroundDay(
+        _ blackout: Blackout,
+        dayStart: Date,
+        semester: Semester,
+        in context: ModelContext,
+        calendar: Calendar
+    ) {
+        let start = calendar.startOfDay(for: blackout.startDate)
+        let end = calendar.startOfDay(for: blackout.endDate)
+        guard !(start == dayStart && end == dayStart) else { return }
+        let beforeEnd = calendar.date(byAdding: .day, value: -1, to: dayStart)
+        let afterStart = calendar.date(byAdding: .day, value: 1, to: dayStart)
+        var reused = false
+        if let beforeEnd, start <= beforeEnd {
+            blackout.endDate = beforeEnd
+            reused = true
+        }
+        if let afterStart, afterStart <= end {
+            if reused {
+                context.insert(Blackout(
+                    startDate: afterStart,
+                    endDate: end,
+                    note: blackout.note,
+                    semester: semester
+                ))
+            } else {
+                blackout.startDate = afterStart
+                blackout.endDate = end
+            }
+        }
     }
 
     /// After blackout add/remove/edit, reconcile future generated rows with the timetable.
@@ -538,6 +558,11 @@ enum ClassGenerator {
         end: Date,
         in context: ModelContext
     ) -> ClassInstance {
+        // Never create a phantom duplicate hour on an existing (subject, start):
+        // the engine would double-count it and launch dedupe would drop one.
+        if let existing = subject.classList.first(where: { $0.start == start }) {
+            return existing
+        }
         let row = ClassInstance(
             start: start,
             end: end,
@@ -594,8 +619,12 @@ enum ClassGenerator {
     ) -> Int {
         let total = max(0, totalHours)
         let present = min(max(0, presentHours), total)
-        guard total > 0 else { return 0 }
+        // Hard cap: an uncapped total (e.g. 999999999 typed into the sheet)
+        // would insert billions of rows and hang/OOM the device + CloudKit.
+        guard total <= 5000 else { return 0 }
 
+        // Replacing standing is one transaction: clear + insert in a single
+        // save below (total == 0 therefore clears existing standing hours).
         for existing in subject.classList where existing.origin == .summary {
             context.delete(existing)
         }
