@@ -207,6 +207,8 @@ struct EditSubjectView: View {
         guard canSave else { return }
         let trimmed = draft.code.trimmingCharacters(in: .whitespacesAndNewlines)
         let calendar = Calendar.current
+        let oldFirst = subject.firstClassDate
+        let oldLast = subject.lastClassDate
         subject.code = trimmed
         subject.name = trimmed
         subject.credits = 0
@@ -215,9 +217,16 @@ struct EditSubjectView: View {
         subject.expectedHours = draft.expectedHours
         subject.firstClassDate = draft.hasCourseDates ? calendar.startOfDay(for: draft.courseStart) : nil
         subject.lastClassDate = draft.hasCourseDates ? calendar.startOfDay(for: draft.courseEnd) : nil
-        try? modelContext.save()
-        onDone()
-        dismiss()
+        // Course-window edits must take effect now, not at next manual regenerate:
+        // shrinking the window sweeps stale future rows via reconcileFuture.
+        let datesChanged = subject.firstClassDate != oldFirst || subject.lastClassDate != oldLast
+        if datesChanged, let semester = subject.semester {
+            _ = ClassGenerator.reconcileFuture(semester: semester, in: modelContext)
+        }
+        if ModelContextSave.save(modelContext, operation: "SubjectDetailView.save") {
+            onDone()
+            dismiss()
+        }
     }
 }
 

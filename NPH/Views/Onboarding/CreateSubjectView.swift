@@ -80,7 +80,8 @@ struct CreateSubjectView: View {
             semester: semester
         )
         modelContext.insert(subject)
-        try? modelContext.save()
-        showTimetable = true
+        if ModelContextSave.save(modelContext, operation: "CreateSubjectView.save") {
+            showTimetable = true
+        }
     }
 }

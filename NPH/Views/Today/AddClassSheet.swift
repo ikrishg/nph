@@ -120,8 +120,14 @@ struct AddClassSheet: View {
                 }
                 applyDefaults()
             }
-            .onChange(of: selectedDay) { _, _ in
+            .onChange(of: selectedDay) { _, newDay in
                 guard allowsDateSelection else { return }
+                // Sundays are skipped entirely in day navigation — a picked or
+                // prefilled Sunday advances to Monday instead of adding a class.
+                if calendar.component(.weekday, from: newDay) == 1 {
+                    selectedDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: newDay)) ?? newDay
+                    return
+                }
                 applyDefaults()
             }
             .onChange(of: startMinutes) { _, _ in
@@ -134,10 +140,16 @@ struct AddClassSheet: View {
         let nonSummary = subjects.first?.classList.filter { $0.origin != .summary } ?? []
         let last = nonSummary.sorted { $0.start < $1.start }.last
         if let last {
-            selectedDay = calendar.startOfDay(for: last.start)
+            selectedDay = skippingSunday(calendar.startOfDay(for: last.start))
         } else {
-            selectedDay = calendar.startOfDay(for: .now)
+            selectedDay = skippingSunday(calendar.startOfDay(for: .now))
         }
+    }
+
+    /// Sundays are skipped entirely: a Sunday date advances to Monday.
+    private func skippingSunday(_ date: Date) -> Date {
+        guard calendar.component(.weekday, from: date) == 1 else { return date }
+        return calendar.date(byAdding: .day, value: 1, to: date) ?? date
     }
 
     private func applyDefaults() {

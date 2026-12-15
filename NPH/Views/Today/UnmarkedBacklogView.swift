@@ -111,10 +111,7 @@ struct UnmarkedBacklogView: View {
             titleVisibility: .visible
         ) {
             Button("Delete", role: .destructive) {
-                for instance in selectedInstances {
-                    modelContext.delete(instance)
-                }
-                try? modelContext.save()
+                _ = ClassDeletion.delete(selectedInstances, in: modelContext)
                 rescheduleNotifications()
                 exitSelection()
                 bump()
@@ -208,9 +205,10 @@ struct UnmarkedBacklogView: View {
             instance: instance,
             onClaim: isSelecting ? nil : { claimTarget = instance },
             onDelete: isSelecting ? nil : {
-                modelContext.delete(instance)
-                try? modelContext.save()
-                rescheduleNotifications()
+                let result = ClassDeletion.delete([instance], in: modelContext)
+                if result.deleted > 0 {
+                    rescheduleNotifications()
+                }
                 bump()
             },
             onChanged: { bump() }

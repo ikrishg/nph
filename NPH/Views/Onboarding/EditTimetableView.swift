@@ -24,6 +24,10 @@ struct EditTimetableView: View {
         TimetablePersistence.filledBlockCount(blocks)
     }
 
+    private var hasOverlappingBlocks: Bool {
+        !TimetablePersistence.overlappingBlockIDs(blocks).isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -42,7 +46,7 @@ struct EditTimetableView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
-                        .disabled(filledBlockCount == 0 || subjects.isEmpty)
+                        .disabled(filledBlockCount == 0 || subjects.isEmpty || hasOverlappingBlocks)
                 }
             }
             .onAppear {

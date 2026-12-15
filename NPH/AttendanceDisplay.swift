@@ -53,7 +53,7 @@ enum ClaimDisplayColor {
         switch status {
         case .credited: return .green
         case .submitted: return .orange
-        case .planned: return .yellow
+        case .planned: return plannedTextAmber
         case .rejected: return .red
         }
     }
@@ -70,14 +70,15 @@ enum ClaimDisplayColor {
         }
     }
 
-    /// Absent row tint when a claim is attached.
+    /// Absent label color when a claim is attached. Used as foreground text,
+    /// so variants are contrast-safe (raw yellow/pink fail on white).
     static func absentTint(for claim: Claim?) -> Color {
         guard let claim else { return .red }
         if claim.status == .rejected { return .red }
         switch claim.type {
-        case .extracurricular: return .yellow
+        case .extracurricular: return plannedTextAmber
         case .medical: return .blue
-        case .cpcg: return .pink
+        case .cpcg: return Color(red: 0.80, green: 0.02, blue: 0.42)
         }
     }
 }

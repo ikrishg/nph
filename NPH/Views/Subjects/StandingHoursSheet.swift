@@ -19,7 +19,7 @@ enum StandingHoursSummary {
         for existing in subject.classList where existing.origin == .summary {
             context.delete(existing)
         }
-        try? context.save()
+        ModelContextSave.save(context, operation: "StandingHoursSummary.clear")
     }
 }
 
