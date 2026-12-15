@@ -10,13 +10,30 @@ import SwiftUI
 import UIKit
 #endif
 
+/// Standing color bands: >85 green, >80 orange, >75 amber, else red.
+enum StandingBand: Equatable, Sendable {
+    case green
+    case orange
+    case amber
+    case red
+
+    static func band(forPercent percent: Double) -> StandingBand {
+        if percent > 85 { return .green }
+        if percent > 80 { return .orange }
+        if percent > 75 { return .amber }
+        return .red
+    }
+}
+
 enum AttendanceStandingColor {
     /// Big standing % band colors (attendance grading bands).
     static func forPercent(_ percent: Double) -> Color {
-        if percent > 85 { return .green }
-        if percent > 80 { return .orange }
-        if percent > 75 { return .yellow }
-        return .red
+        switch StandingBand.band(forPercent: percent) {
+        case .green: return .green
+        case .orange: return .orange
+        case .amber: return .yellow
+        case .red: return .red
+        }
     }
 
     static func forFraction(_ fraction: Double) -> Color {
@@ -40,11 +57,12 @@ enum AttendanceStandingColor {
 
     /// Contrast-safe variant for text and glyphs (fills may keep `forFraction`).
     static func textColor(forFraction fraction: Double) -> Color {
-        let percent = fraction * 100.0
-        if percent > 85 { return .green }
-        if percent > 80 { return .orange }
-        if percent > 75 { return adaptiveAmber }
-        return .red
+        switch StandingBand.band(forPercent: fraction * 100.0) {
+        case .green: return .green
+        case .orange: return .orange
+        case .amber: return adaptiveAmber
+        case .red: return .red
+        }
     }
 }
 
