@@ -260,7 +260,7 @@ struct OnboardingWizardView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text("Days can differ. Example: Mon 09:45–13:45 and 14:45–15:45. Times are in 15-minute steps and each class is \(ClassDuration.minutes) minutes. Past classes are not generated unless you opt in on the next step.")
+                Text("Days can differ. Example: Mon 09:45–13:45 and 14:45–15:45. Times are in 15-minute steps. Past classes are not generated unless you opt in on the next step.")
             }
         }
         .timetableBlockEditing(
@@ -373,11 +373,9 @@ struct OnboardingWizardView: View {
             dismiss()
             return
         }
-        if draftSubjects.isEmpty {
-            discardWizardSemester()
-        } else {
-            confirmDiscard = true
-        }
+        // Always confirm once a semester has been persisted — cancelling
+        // deletes it, including when no subjects were added yet.
+        confirmDiscard = true
     }
 
     private func discardWizardSemester() {

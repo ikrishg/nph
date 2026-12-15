@@ -170,6 +170,7 @@ struct EditSubjectView: View {
     var onDone: () -> Void
 
     @State private var draft = SubjectFormDraft()
+    @State private var initialDraft = SubjectFormDraft()
 
     private var existingCodes: [String] {
         (subject.semester?.subjectList ?? []).map(\.displayCode)
@@ -189,6 +190,7 @@ struct EditSubjectView: View {
                 )
             }
             .navigationTitle("Edit Subject")
+            .interactiveDismissDisabled(draft != initialDraft)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -211,6 +213,7 @@ struct EditSubjectView: View {
         draft.hasCourseDates = subject.firstClassDate != nil || subject.lastClassDate != nil
         draft.courseStart = subject.firstClassDate ?? subject.semester?.startDate ?? .now
         draft.courseEnd = subject.lastClassDate ?? subject.semester?.classGenerationEndDate ?? .now
+        initialDraft = draft
     }
 
     private func save() {

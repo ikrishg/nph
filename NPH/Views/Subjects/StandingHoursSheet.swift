@@ -25,6 +25,12 @@ struct StandingHoursSheet: View {
 
     @State private var presentText = ""
     @State private var totalText = ""
+    @State private var initialPresentText = ""
+    @State private var initialTotalText = ""
+
+    private var isDirty: Bool {
+        presentText != initialPresentText || totalText != initialTotalText
+    }
 
     private var parsedPresent: Int? { Int(presentText.trimmingCharacters(in: .whitespaces)) }
     private var parsedTotal: Int? { Int(totalText.trimmingCharacters(in: .whitespaces)) }
@@ -69,10 +75,13 @@ struct StandingHoursSheet: View {
                         .disabled(!saveEnabled)
                 }
             }
+            .interactiveDismissDisabled(isDirty)
             .onAppear {
                 let counts = StandingHoursSummary.counts(for: subject)
                 presentText = counts.total > 0 ? "\(counts.present)" : ""
                 totalText = counts.total > 0 ? "\(counts.total)" : "0"
+                initialPresentText = presentText
+                initialTotalText = totalText
             }
         }
     }

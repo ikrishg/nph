@@ -11,6 +11,7 @@ struct BlackoutsView: View {
     @Bindable var semester: Semester
 
     @State private var showForm = false
+    @State private var pendingCancel: Blackout?
     @State private var editingBlackout: Blackout?
     @State private var rangeStart = Date()
     @State private var rangeEnd = Date()
@@ -46,7 +47,7 @@ struct BlackoutsView: View {
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
-                                cancel(blackout)
+                                pendingCancel = blackout
                             } label: {
                                 Label("Cancel", systemImage: "trash")
                             }
@@ -54,19 +55,37 @@ struct BlackoutsView: View {
                         .contextMenu {
                             Button("Edit") { beginEditing(blackout) }
                             Button("Cancel blackout", role: .destructive) {
-                                cancel(blackout)
+                                pendingCancel = blackout
                             }
                         }
                     }
                     .onDelete { offsets in
-                        for index in offsets {
-                            cancel(sortedBlackouts[index])
+                        // Confirm once for the first targeted blackout; the
+                        // rest are cancelled together after confirmation.
+                        if let first = offsets.min().map({ sortedBlackouts[$0] }) {
+                            pendingCancel = first
                         }
                     }
                 }
             } footer: {
                 Text("Date ranges skip timetable generation. Cancel or edit to change coverage; unmarked generated classes adjust on save.")
             }
+        }
+        .confirmationDialog(
+            "Cancel this blackout?",
+            isPresented: Binding(
+                get: { pendingCancel != nil },
+                set: { if !$0 { pendingCancel = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Cancel Blackout", role: .destructive) {
+                if let pendingCancel { cancel(pendingCancel) }
+                pendingCancel = nil
+            }
+            Button("Keep Blackout", role: .cancel) { pendingCancel = nil }
+        } message: {
+            Text("Timetable classes will be regenerated for the uncovered dates.")
         }
         .navigationTitle("Blackouts")
         .toolbar {
@@ -94,6 +113,7 @@ struct BlackoutsView: View {
                     }
                 }
                 .navigationTitle(formTitle)
+                .interactiveDismissDisabled(isFormDirty)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { closeForm() }
@@ -117,6 +137,16 @@ struct BlackoutsView: View {
                 }
             }
         }
+    }
+
+    private var isFormDirty: Bool {
+        if let editingBlackout {
+            let calendar = Calendar.current
+            return calendar.startOfDay(for: rangeStart) != calendar.startOfDay(for: editingBlackout.startDate)
+                || calendar.startOfDay(for: rangeEnd) != calendar.startOfDay(for: editingBlackout.endDate)
+                || note != editingBlackout.note
+        }
+        return !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Inclusive day-range overlap with another blackout (excluding the one being edited).

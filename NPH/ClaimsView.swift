@@ -39,6 +39,7 @@ struct ClaimsView: View {
     @State private var recent: [ClaimGroup] = []
     @State private var editingInstances: [ClassInstance]?
     @State private var groupPendingDelete: ClaimGroup?
+    @State private var groupPendingReject: ClaimGroup?
 
     private let attentionDays = 5
 
@@ -108,6 +109,24 @@ struct ClaimsView: View {
             }
             .sheet(isPresented: $showCreateSemester) {
                 OnboardingWizardView()
+            }
+            .confirmationDialog(
+                "Mark \(groupPendingReject?.claims.count ?? 0) claim(s) rejected?",
+                isPresented: Binding(
+                    get: { groupPendingReject != nil },
+                    set: { if !$0 { groupPendingReject = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Mark Rejected", role: .destructive) {
+                    if let groupPendingReject {
+                        setStatus(groupPendingReject, to: .rejected)
+                    }
+                    groupPendingReject = nil
+                }
+                Button("Cancel", role: .cancel) { groupPendingReject = nil }
+            } message: {
+                Text("Rejected claims no longer count toward standing.")
             }
             .confirmationDialog(
                 deleteDialogTitle,
@@ -275,7 +294,7 @@ struct ClaimsView: View {
             Button("Mark credited") { setStatus(group, to: .credited) }
         }
         if group.status != .rejected {
-            Button("Mark rejected", role: .destructive) { setStatus(group, to: .rejected) }
+            Button("Mark rejected", role: .destructive) { groupPendingReject = group }
         }
         if group.status == .rejected {
             Button("Mark planned") { setStatus(group, to: .planned) }

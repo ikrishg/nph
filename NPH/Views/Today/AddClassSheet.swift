@@ -18,6 +18,7 @@ struct AddClassSheet: View {
 
     @State private var selectedIndex = 0
     @State private var selectedDay: Date = Calendar.current.startOfDay(for: .now)
+    @State private var sundaySkipped = false
     @State private var startMinutes = 9 * 60
     @State private var periodCount = 1
 
@@ -67,9 +68,16 @@ struct AddClassSheet: View {
                                 }
                             }
                             .pickerStyle(.menu)
+                        } else if let onlySubject = subjects.first {
+                            LabeledContent("Subject", value: onlySubject.displayCode)
                         }
                         if allowsDateSelection {
                             DatePicker("Date", selection: $selectedDay, displayedComponents: .date)
+                            if sundaySkipped {
+                                Text("Sundays are skipped — moved to Monday.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         } else {
                             LabeledContent("Date") {
                                 Text(day, format: .dateTime.weekday(.wide).month().day())
@@ -124,10 +132,13 @@ struct AddClassSheet: View {
                 guard allowsDateSelection else { return }
                 // Sundays are skipped entirely in day navigation — a picked or
                 // prefilled Sunday advances to Monday instead of adding a class.
+                // The sheet shows a note so the jump is never silent.
                 if calendar.component(.weekday, from: newDay) == 1 {
+                    sundaySkipped = true
                     selectedDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: newDay)) ?? newDay
                     return
                 }
+                sundaySkipped = false
                 applyDefaults()
             }
             .onChange(of: startMinutes) { _, _ in

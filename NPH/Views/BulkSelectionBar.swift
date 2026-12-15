@@ -17,16 +17,20 @@ struct BulkSelectionBar: View {
         HStack(spacing: 16) {
             if let onMarkPresent {
                 Button("Present", action: onMarkPresent)
+                    .frame(minHeight: 44)
                     .disabled(selectedCount == 0)
             }
             if let onMarkAbsent {
                 Button("Absent", action: onMarkAbsent)
+                    .frame(minHeight: 44)
                     .disabled(selectedCount == 0)
             }
             Button("File claims", action: onFileClaims)
+                .frame(minHeight: 44)
                 .disabled(selectedCount == 0)
             Spacer(minLength: 0)
             Button("Delete", role: .destructive, action: onDelete)
+                .frame(minHeight: 44)
                 .disabled(selectedCount == 0)
         }
         .padding(.horizontal, 20)
