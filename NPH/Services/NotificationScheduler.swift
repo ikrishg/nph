@@ -205,6 +205,8 @@ extension NotificationScheduler: UNUserNotificationCenterDelegate {
 enum AttendanceMarking {
     @MainActor
     static func fromNotification(action: String, userInfo: [AnyHashable: Any]) async {
+        // Never mark into the ephemeral container shown during store recovery.
+        guard ModelContainerFactory.openState == .ready else { return }
         guard action == NotificationActions.present || action == NotificationActions.absent else { return }
         guard let start = userInfo["classStart"] as? Double else { return }
         let code = userInfo["subjectCode"] as? String ?? ""

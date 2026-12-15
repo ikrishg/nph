@@ -19,6 +19,14 @@ enum NPHMigrationPlan: SchemaMigrationPlan {
     static var stages: [MigrationStage] { [] }
 }
 
+/// Whether the on-disk store opened successfully. When recovery is required,
+/// `make()` returns an ephemeral in-memory container so the app can launch,
+/// but no user-facing flow may treat it as the real store (see NPHApp).
+enum StoreOpenState: Equatable {
+    case ready
+    case recoveryRequired(backupURL: URL?)
+}
+
 enum ModelContainerFactory {
     /// Live schema: built from the CURRENT model types. The migration plan's
     /// V1 snapshot exists only for opening/migrating older stores — building
@@ -63,7 +71,13 @@ enum ModelContainerFactory {
         return container
     }
 
+    private(set) static var openState: StoreOpenState = .ready
+
+    /// Test seam: redirect the store location to a temp directory.
+    static var storeURLOverride: URL?
+
     static var storeURL: URL {
+        if let storeURLOverride { return storeURLOverride }
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root.appendingPathComponent("NPH.store")
@@ -86,6 +100,25 @@ enum ModelContainerFactory {
             }
         }
 
+        do {
+            let container = try attemptOpen(cloudKit: cloudKit)
+            openState = .ready
+            return container
+        } catch {
+            // The store could not be opened (corrupt file or a failed future
+            // migration). Never move or delete it automatically: copy a backup
+            // aside, leave the original untouched, and surface recovery state
+            // so the user chooses Retry vs Start Fresh in the UI. The returned
+            // in-memory container is ephemeral — callers must gate on openState.
+            log.fault("Store failed to open (\(error.localizedDescription, privacy: .public)); entering recovery, original store untouched.")
+            let backup = copyStoreAside()
+            openState = .recoveryRequired(backupURL: backup)
+            return ephemeralContainer()
+        }
+    }
+
+    /// CloudKit first (when requested), then local-only. Throws the local error.
+    private static func attemptOpen(cloudKit: Bool) throws -> ModelContainer {
         if cloudKit {
             let cloudConfig = ModelConfiguration(
                 schema: schema,
@@ -106,41 +139,102 @@ enum ModelContainerFactory {
             url: storeURL,
             cloudKitDatabase: .none
         )
+        let container = try open(localConfig)
+        log.info("Opened local-only store at \(storeURL.path, privacy: .public)")
+        return container
+    }
+
+    /// Re-attempts opening the untouched store (e.g. after the user fixes
+    /// iCloud sign-in). On success this becomes the shared container.
+    @MainActor
+    static func retryOpen() -> ModelContainer? {
         do {
-            let container = try open(localConfig)
-            log.info("Opened local-only store at \(storeURL.path, privacy: .public)")
+            let container = try attemptOpen(cloudKit: true)
+            openState = .ready
+            _shared = container
             return container
         } catch {
-            log.error("Local store failed to open: \(error.localizedDescription, privacy: .public). Backing up then recreating empty store.")
-            backupCorruptStore()
-            do {
-                return try open(localConfig)
-            } catch {
-                log.fault("Recreated store also failed; using in-memory. \(error.localizedDescription, privacy: .public)")
-                let memory = ModelConfiguration(
-                    schema: schema,
-                    isStoredInMemoryOnly: true,
-                    cloudKitDatabase: .none
-                )
-                return try! ModelContainer(for: schema, configurations: [memory])
-            }
+            log.error("Retry open failed: \(error.localizedDescription, privacy: .public)")
+            return nil
         }
     }
 
-    /// Moves aside a store that cannot be opened so the next launch starts clean —
-    /// only used after local open fails, never after a CloudKit-only failure.
-    private static func backupCorruptStore() {
-        let fm = FileManager.default
-        let stamp = ISO8601DateFormatter().string(from: .now).replacingOccurrences(of: ":", with: "-")
+    /// Explicit user choice: move the unopenable store aside (a copy already
+    /// exists from the recovery entry) and open a fresh empty store.
+    @MainActor
+    static func startFresh() -> ModelContainer? {
+        moveStoreAside()
+        do {
+            let container = try attemptOpen(cloudKit: true)
+            openState = .ready
+            _shared = container
+            return container
+        } catch {
+            log.fault("Fresh store also failed to open: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    private static func ephemeralContainer() -> ModelContainer {
+        let memory = ModelConfiguration(
+            schema: schema,
+            isStoredInMemoryOnly: true,
+            cloudKitDatabase: .none
+        )
+        do {
+            return try ModelContainer(for: schema, configurations: [memory])
+        } catch {
+            fatalError("Ephemeral in-memory ModelContainer failed: \(error)")
+        }
+    }
+
+    private static var storeFiles: [URL] {
         let base = storeURL.deletingPathExtension()
-        let candidates = [
+        return [
             storeURL,
             base.appendingPathExtension("store-shm"),
             base.appendingPathExtension("store-wal"),
         ]
-        for url in candidates {
+    }
+
+    /// A non-colliding backup URL for `url` (timestamp + counter on repeats).
+    private static func uniqueBackupURL(for url: URL) -> URL {
+        let fm = FileManager.default
+        let stamp = ISO8601DateFormatter().string(from: .now).replacingOccurrences(of: ":", with: "-")
+        var candidate = url.appendingPathExtension("backup-\(stamp)")
+        var counter = 2
+        while fm.fileExists(atPath: candidate.path) {
+            candidate = url.appendingPathExtension("backup-\(stamp)-\(counter)")
+            counter += 1
+        }
+        return candidate
+    }
+
+    /// Copies store files to timestamped backups; originals stay in place.
+    private static func copyStoreAside() -> URL? {
+        let fm = FileManager.default
+        var primaryBackup: URL?
+        for url in storeFiles {
             guard fm.fileExists(atPath: url.path) else { continue }
-            let backup = url.appendingPathExtension("backup-\(stamp)")
+            let backup = uniqueBackupURL(for: url)
+            do {
+                try fm.copyItem(at: url, to: backup)
+                if url == storeURL { primaryBackup = backup }
+                log.warning("Copied \(url.lastPathComponent, privacy: .public) → \(backup.lastPathComponent, privacy: .public)")
+            } catch {
+                log.error("Backup copy failed for \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        return primaryBackup
+    }
+
+    /// Moves store files aside. Only called from startFresh(), after the user
+    /// explicitly chooses to discard the unopenable store.
+    private static func moveStoreAside() {
+        let fm = FileManager.default
+        for url in storeFiles {
+            guard fm.fileExists(atPath: url.path) else { continue }
+            let backup = uniqueBackupURL(for: url)
             try? fm.moveItem(at: url, to: backup)
             log.warning("Moved \(url.lastPathComponent, privacy: .public) → \(backup.lastPathComponent, privacy: .public)")
         }
