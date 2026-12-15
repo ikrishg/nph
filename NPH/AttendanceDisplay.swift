@@ -55,24 +55,57 @@ enum AttendanceStandingColor {
         #endif
     }()
 
+    // Text variants: raw system green/orange/red fail WCAG AA on white in
+    // light mode (2.2:1 / 2.2:1 / 3.6:1). Light variants are darkened to
+    // >=5.5:1 on white; dark mode keeps the bright system colors.
+    static let adaptiveGreenText: Color = adaptive(light: UIColor(red: 0x17 / 255.0, green: 0x72 / 255.0, blue: 0x45 / 255.0, alpha: 1), darkSystem: .systemGreen)
+    static let adaptiveOrangeText: Color = adaptive(light: UIColor(red: 0x9A / 255.0, green: 0x54 / 255.0, blue: 0x00 / 255.0, alpha: 1), darkSystem: .systemOrange)
+    static let adaptiveRedText: Color = adaptive(light: UIColor(red: 0xC8 / 255.0, green: 0x1E / 255.0, blue: 0x1E / 255.0, alpha: 1), darkSystem: .systemRed)
+    static let adaptiveBlueText: Color = adaptive(light: UIColor(red: 0x00, green: 0x50 / 255.0, blue: 0xE0 / 255.0, alpha: 1), darkSystem: .systemBlue)
+    static let adaptiveCPCGText: Color = adaptive(
+        light: UIColor(red: 0.80, green: 0.02, blue: 0.42, alpha: 1),
+        dark: UIColor(red: 0xFF / 255.0, green: 0x6F / 255.0, blue: 0xA5 / 255.0, alpha: 1)
+    )
+
+    private static func adaptive(light: UIColor, darkSystem: UIColor) -> Color {
+        #if canImport(UIKit)
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? darkSystem : light
+        })
+        #else
+        return Color(uiColor: light)
+        #endif
+    }
+
+    private static func adaptive(light: UIColor, dark: UIColor) -> Color {
+        #if canImport(UIKit)
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        })
+        #else
+        return Color(uiColor: light)
+        #endif
+    }
+
     /// Contrast-safe variant for text and glyphs (fills may keep `forFraction`).
     static func textColor(forFraction fraction: Double) -> Color {
         switch StandingBand.band(forPercent: fraction * 100.0) {
-        case .green: return .green
-        case .orange: return .orange
+        case .green: return adaptiveGreenText
+        case .orange: return adaptiveOrangeText
         case .amber: return adaptiveAmber
-        case .red: return .red
+        case .red: return adaptiveRedText
         }
     }
 }
 
 enum ClaimDisplayColor {
+    /// Used for fills AND foreground tints — contrast-safe in both modes.
     static func forStatus(_ status: ClaimStatus) -> Color {
         switch status {
-        case .credited: return .green
-        case .submitted: return .orange
+        case .credited: return AttendanceStandingColor.textColor(forFraction: 0.9)
+        case .submitted: return AttendanceStandingColor.textColor(forFraction: 0.81)
         case .planned: return plannedTextAmber
-        case .rejected: return .red
+        case .rejected: return AttendanceStandingColor.textColor(forFraction: 0.5)
         }
     }
 
@@ -80,23 +113,18 @@ enum ClaimDisplayColor {
 
     /// Contrast-safe variant for status text (fills may keep `forStatus`).
     static func textColor(for status: ClaimStatus) -> Color {
-        switch status {
-        case .credited: return .green
-        case .submitted: return .orange
-        case .planned: return plannedTextAmber
-        case .rejected: return .red
-        }
+        forStatus(status)
     }
 
     /// Absent label color when a claim is attached. Used as foreground text,
-    /// so variants are contrast-safe (raw yellow/pink fail on white).
+    /// so variants are contrast-safe in both modes (adaptive per claim type).
     static func absentTint(for claim: Claim?) -> Color {
-        guard let claim else { return .red }
-        if claim.status == .rejected { return .red }
+        guard let claim else { return AttendanceStandingColor.textColor(forFraction: 0.5) }
+        if claim.status == .rejected { return AttendanceStandingColor.textColor(forFraction: 0.5) }
         switch claim.type {
         case .extracurricular: return plannedTextAmber
-        case .medical: return .blue
-        case .cpcg: return Color(red: 0.80, green: 0.02, blue: 0.42)
+        case .medical: return AttendanceStandingColor.adaptiveBlueText
+        case .cpcg: return AttendanceStandingColor.adaptiveCPCGText
         }
     }
 }
@@ -302,7 +330,7 @@ struct SubjectMissMessage: View {
             if needed == Int.max {
                 Text("Attendance is below the minimum")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AttendanceStandingColor.adaptiveRedText)
             } else if !attendance.minimumReachable {
                 let best = attendance.bestPossibleFraction ?? 0
                 Group {
@@ -315,15 +343,15 @@ struct SubjectMissMessage: View {
                     }
                 }
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.red)
+                .foregroundStyle(AttendanceStandingColor.adaptiveRedText)
             } else if let min = attendance.standingThresholdPercent {
                 Text("Attend the next \(needed) classes to reach \(Int(min))%")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AttendanceStandingColor.adaptiveRedText)
             } else {
                 Text("Attend the next \(needed) classes to reach minimum %")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AttendanceStandingColor.adaptiveRedText)
             }
         } else {
             let skips = attendance.consistentSkipsRemaining
@@ -335,7 +363,7 @@ struct SubjectMissMessage: View {
                     "Skipping the next \(skips) class\(skips == 1 ? "" : "es"), puts you at \(percentText(projected))"
                 )
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.green)
+                .foregroundStyle(AttendanceStandingColor.adaptiveGreenText)
             } else if attendance.isOnTheEdge {
                 Text("Missing another class will lead to attendance shortage")
                     .font(.subheadline.weight(.medium))

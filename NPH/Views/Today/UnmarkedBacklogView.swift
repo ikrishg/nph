@@ -81,6 +81,7 @@ struct UnmarkedBacklogView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel("Options")
                 }
             }
         }
@@ -188,7 +189,8 @@ struct UnmarkedBacklogView: View {
             if !isSelecting {
                 AttendanceQuickMarkButtons(
                     onPresent: { attemptMark(instance, status: .present) },
-                    onAbsent: { attemptMark(instance, status: .absent) }
+                    onAbsent: { attemptMark(instance, status: .absent) },
+                    contextLabel: "\(code), \(timeLabel)"
                 )
             }
         }

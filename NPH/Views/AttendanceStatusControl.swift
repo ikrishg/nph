@@ -11,17 +11,22 @@ import SwiftData
 struct AttendanceQuickMarkButtons: View {
     var onPresent: () -> Void
     var onAbsent: () -> Void
+    /// Class identity for VoiceOver ("CSC235, 11:00–12:00") — without it every
+    /// row's buttons are indistinguishable in the rotor/buttons list.
+    var contextLabel: String = ""
 
     var body: some View {
         HStack(spacing: 8) {
             Button("Present", action: onPresent)
                 .buttonStyle(.borderedProminent)
-                .tint(.green)
+                .tint(AttendanceStandingColor.adaptiveGreenText)
                 .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel(contextLabel.isEmpty ? "Mark present" : "Mark present, \(contextLabel)")
             Button("Absent", action: onAbsent)
                 .buttonStyle(.bordered)
-                .tint(.red)
+                .tint(AttendanceStandingColor.adaptiveRedText)
                 .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel(contextLabel.isEmpty ? "Mark absent" : "Mark absent, \(contextLabel)")
         }
     }
 }
@@ -39,7 +44,8 @@ struct AttendanceStatusControl: View {
             if instance.status == .unmarked {
                 AttendanceQuickMarkButtons(
                     onPresent: { attemptSetStatus(.present) },
-                    onAbsent: { attemptSetStatus(.absent) }
+                    onAbsent: { attemptSetStatus(.absent) },
+                    contextLabel: classContextLabel
                 )
             } else {
                 Menu {
@@ -66,7 +72,7 @@ struct AttendanceStatusControl: View {
                         .frame(minWidth: 44, minHeight: 44)
                         .padding(.horizontal, 4)
                 }
-                .accessibilityLabel("Attendance \(instance.status.rawValue)")
+                .accessibilityLabel("\(classContextLabel), attendance \(instance.status.rawValue)\(claimContextLabel)")
                 .accessibilityHint("Change attendance")
             }
         }
@@ -87,6 +93,23 @@ struct AttendanceStatusControl: View {
         } message: {
             Text(claimRemovalMessage)
         }
+    }
+
+    private var classContextLabel: String {
+        let code = instance.subject?.displayCode ?? "Class"
+        let time = ClassTimeFormat.range(start: instance.start, end: instance.end)
+        return "\(code), \(time)"
+    }
+
+    private var claimContextLabel: String {
+        guard let claim = instance.claim else { return "" }
+        let typeName: String
+        switch claim.type {
+        case .extracurricular: typeName = "Extracurricular"
+        case .medical: typeName = "Medical"
+        case .cpcg: typeName = "CPCG"
+        }
+        return ", \(typeName) claim, \(claim.status.rawValue)"
     }
 
     private var claimRemovalTitle: String {
@@ -128,14 +151,13 @@ struct AttendanceStatusControl: View {
             Label("Present", systemImage: "checkmark.circle.fill")
                 .labelStyle(.titleAndIcon)
                 .font(.subheadline)
-                .foregroundStyle(.green)
+                .foregroundStyle(AttendanceStandingColor.adaptiveGreenText)
         case .absent:
             Label(absentTitle, systemImage: "xmark.circle.fill")
                 .labelStyle(.titleAndIcon)
                 .font(.subheadline)
                 .foregroundStyle(ClaimDisplayColor.absentTint(for: instance.claim))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .lineLimit(2)
         case .unmarked:
             Label("Mark", systemImage: "circle")
                 .labelStyle(.titleAndIcon)
@@ -176,7 +198,7 @@ struct AttendanceSwipeModifier: ViewModifier {
                     } label: {
                         Label("Present", systemImage: "checkmark")
                     }
-                    .tint(.green)
+                    .tint(AttendanceStandingColor.adaptiveGreenText)
                 }
                 if instance.status != .absent {
                     Button {
@@ -184,7 +206,7 @@ struct AttendanceSwipeModifier: ViewModifier {
                     } label: {
                         Label("Absent", systemImage: "xmark")
                     }
-                    .tint(.red)
+                    .tint(AttendanceStandingColor.adaptiveRedText)
                 }
                 if instance.status != .unmarked {
                     Button {

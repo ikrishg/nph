@@ -626,7 +626,7 @@ struct TodayClassRow: View {
 
     private var rowAccessibilityLabel: String {
         let code = instance.subject?.displayCode ?? "Class"
-        return "\(code), \(timeLabel)"
+        return "\(code), \(timeLabel), \(instance.status.rawValue)"
     }
 
     var body: some View {
@@ -655,7 +655,7 @@ struct TodayClassRow: View {
         .accessibilityElement(children: isSelecting ? .combine : .contain)
         .accessibilityAddTraits(isSelecting ? [.isButton] : [])
         .accessibilityAddTraits(isSelecting && isSelected ? .isSelected : [])
-        .accessibilityLabel(isSelecting ? rowAccessibilityLabel : rowAccessibilityLabel)
+        .accessibilityLabel(rowAccessibilityLabel)
         .accessibilityHint(isSelecting ? "Double tap to select" : "")
         .attendanceSwipe(
             instance: instance,
