@@ -9,6 +9,7 @@ import SwiftData
 struct BulkFileClaimView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Query private var allClaims: [Claim]
 
     let instances: [ClassInstance]
     var onDone: () -> Void = {}
@@ -17,6 +18,10 @@ struct BulkFileClaimView: View {
     @State private var status: ClaimStatus = .planned
     @State private var note = ""
     @State private var saveFailed = false
+
+    private var eventNameSuggestions: [String] {
+        ClaimsView.recentEventNames(from: allClaims, limit: 5)
+    }
 
     var body: some View {
         NavigationStack {
@@ -39,6 +44,20 @@ struct BulkFileClaimView: View {
                     }
                     TextField("Event name", text: $note, axis: .vertical)
                         .lineLimit(3...6)
+                    if !eventNameSuggestions.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(eventNameSuggestions, id: \.self) { suggestion in
+                                    Button(suggestion) {
+                                        note = suggestion
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+                            }
+                        }
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                    }
                 }
                 if saveFailed {
                     Section {

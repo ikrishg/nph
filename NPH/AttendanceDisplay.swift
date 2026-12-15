@@ -6,6 +6,9 @@
 //
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 enum AttendanceStandingColor {
     /// Big standing % band colors (attendance grading bands).
@@ -19,6 +22,30 @@ enum AttendanceStandingColor {
     static func forFraction(_ fraction: Double) -> Color {
         forPercent(fraction * 100.0)
     }
+
+    private static let adaptiveAmber: Color = {
+        #if canImport(UIKit)
+        return Color(uiColor: UIColor { traits in
+            switch traits.userInterfaceStyle {
+            case .dark:
+                return UIColor(red: 1.0, green: 0.84, blue: 0.35, alpha: 1.0)
+            default:
+                return UIColor(red: 0.58, green: 0.42, blue: 0.0, alpha: 1.0)
+            }
+        })
+        #else
+        return Color(red: 0.58, green: 0.42, blue: 0.0)
+        #endif
+    }()
+
+    /// Contrast-safe variant for text and glyphs (fills may keep `forFraction`).
+    static func textColor(forFraction fraction: Double) -> Color {
+        let percent = fraction * 100.0
+        if percent > 85 { return .green }
+        if percent > 80 { return .orange }
+        if percent > 75 { return adaptiveAmber }
+        return .red
+    }
 }
 
 enum ClaimDisplayColor {
@@ -27,6 +54,18 @@ enum ClaimDisplayColor {
         case .credited: return .green
         case .submitted: return .orange
         case .planned: return .yellow
+        case .rejected: return .red
+        }
+    }
+
+    private static let plannedTextAmber: Color = AttendanceStandingColor.textColor(forFraction: 0.76)
+
+    /// Contrast-safe variant for status text (fills may keep `forStatus`).
+    static func textColor(for status: ClaimStatus) -> Color {
+        switch status {
+        case .credited: return .green
+        case .submitted: return .orange
+        case .planned: return plannedTextAmber
         case .rejected: return .red
         }
     }
@@ -91,6 +130,16 @@ enum AttendanceBigMode {
     case withoutClaims
 }
 
+struct MedicalExcludedSecondaryLine: View {
+    let count: Int
+
+    var body: some View {
+        Text(AttendanceEngine.medicalExcludedText(count: count))
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    }
+}
+
 struct AttendanceBreakdownLines: View {
     var credited: Double?
     var withSubmitted: Double?
@@ -103,6 +152,8 @@ struct AttendanceBreakdownLines: View {
     var hideCreditedLine: Bool = false
     var presentWithPlannedHours: Int? = nil
     var hoursConducted: Int? = nil
+    /// Semester or subject minimum for accessibility (optional).
+    var minimumPercentForAccessibility: Double? = nil
 
     private var bigFraction: Double? {
         switch bigMode {
@@ -124,7 +175,13 @@ struct AttendanceBreakdownLines: View {
                         .font(.largeTitle.weight(.semibold))
                         .fontDesign(.rounded)
                         .monospacedDigit()
-                        .foregroundStyle(AttendanceStandingColor.forFraction(big))
+                        .foregroundStyle(AttendanceStandingColor.textColor(forFraction: big))
+                        .accessibilityLabel(
+                            AttendanceEngine.standingBandAccessibilityLabel(
+                                fraction: big,
+                                minimumPercent: minimumPercentForAccessibility
+                            )
+                        )
                 } else {
                     Text("—")
                         .font(.largeTitle.weight(.semibold))
@@ -133,11 +190,7 @@ struct AttendanceBreakdownLines: View {
                 }
 
                 if let present = presentWithPlannedHours, let conducted = hoursConducted, conducted > 0 {
-                    Text("(\(present)/\(conducted))")
-                        .font(.title3.weight(.medium))
-                        .fontDesign(.rounded)
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
+                    fractionLabel(present: present, conducted: conducted)
                 }
             }
 
@@ -147,10 +200,10 @@ struct AttendanceBreakdownLines: View {
                         Text("Credited: \(percentText(credited))")
                     }
                     if bigMode == .credited {
-                        line(submitted: withSubmitted, planned: withPlanned)
+                        submittedPlannedLines(submitted: withSubmitted, planned: withPlanned)
                     } else if bigMode == .planned {
                         if let submitted = withSubmitted {
-                            Text("Submitted Claims: \(percentText(submitted))")
+                            Text("Submitted claims: \(percentText(submitted))")
                         }
                         if let withoutClaims {
                             Text("Without claims: \(percentText(withoutClaims))")
@@ -168,21 +221,54 @@ struct AttendanceBreakdownLines: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    @ViewBuilder
+    private func fractionLabel(present: Int, conducted: Int) -> some View {
+        let full = "(\(present)/\(conducted) incl. planned)"
+        let compact = "(\(present)/\(conducted))"
+        ViewThatFits(in: .horizontal) {
+            Text(full)
+                .font(.title3.weight(.medium))
+                .fontDesign(.rounded)
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(compact)
+                    .font(.title3.weight(.medium))
+                    .fontDesign(.rounded)
+                    .monospacedDigit()
+                Text("incl. planned")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(present) of \(conducted) hours including planned claims")
+    }
+
     private func percentText(_ fraction: Double) -> String {
         String(format: "%.1f%%", AttendanceEngine.displayPercent(fraction))
     }
 
     @ViewBuilder
-    private func line(submitted: Double?, planned: Double?) -> some View {
-        let submittedText = submitted.map { "Submitted Claims: \(percentText($0))" }
-        let plannedText = planned.map { "Planned claims: \(percentText($0))" }
-        switch (submittedText, plannedText) {
+    private func submittedPlannedLines(submitted: Double?, planned: Double?) -> some View {
+        switch (submitted, planned) {
         case let (s?, p?):
-            Text("\(s) • \(p)")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    Text("Submitted claims: \(percentText(s))")
+                    Text("•")
+                    Text("Planned claims: \(percentText(p))")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Submitted claims: \(percentText(s))")
+                    Text("Planned claims: \(percentText(p))")
+                }
+            }
         case let (s?, nil):
-            Text(s)
+            Text("Submitted claims: \(percentText(s))")
         case let (nil, p?):
-            Text(p)
+            Text("Planned claims: \(percentText(p))")
         case (nil, nil):
             EmptyView()
         }
@@ -193,23 +279,59 @@ struct SubjectMissMessage: View {
     let attendance: SubjectAttendanceResult
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            primaryLine
+            if attendance.medicalExcludedCount > 0 {
+                MedicalExcludedSecondaryLine(count: attendance.medicalExcludedCount)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var primaryLine: some View {
         if let needed = attendance.classesNeededToReachMinimum, needed > 0 {
-            Text(needed == Int.max
-                ? "Attendance is below the minimum"
-                : "\(needed) needed for minimum %")
+            if needed == Int.max {
+                Text("Attendance is below the minimum")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.red)
+            } else if !attendance.minimumReachable {
+                let best = attendance.bestPossibleFraction ?? 0
+                Group {
+                    if let min = attendance.standingThresholdPercent {
+                        Text(
+                            "Can't reach \(Int(min))% - best possible \(percentText(best))"
+                        )
+                    } else {
+                        Text("Can't reach minimum - best possible \(percentText(best))")
+                    }
+                }
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.red)
-        } else if let remaining = attendance.skipBudget?.remaining, remaining > 0,
-                  let projected = attendance.percentAfterSkipping(remaining) {
-            Text(
-                "Skipping the next \(remaining) class\(remaining == 1 ? "" : "es"), puts you at \(percentText(projected))"
-            )
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(.green)
+            } else if let min = attendance.standingThresholdPercent {
+                Text("Attend the next \(needed) classes to reach \(Int(min))%")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.red)
+            } else {
+                Text("Attend the next \(needed) classes to reach minimum %")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.red)
+            }
         } else {
-            Text("Missing another class will lead to attendance shortage")
+            let skips = attendance.consistentSkipsRemaining
+            let threshold = attendance.standingThresholdPercent ?? 0
+            if skips > 0,
+               let projected = attendance.percentAfterSkipping(skips),
+               projected * 100.0 >= threshold - 1e-9 {
+                Text(
+                    "Skipping the next \(skips) class\(skips == 1 ? "" : "es"), puts you at \(percentText(projected))"
+                )
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.yellow)
+                .foregroundStyle(.green)
+            } else if attendance.isOnTheEdge {
+                Text("Missing another class will lead to attendance shortage")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AttendanceStandingColor.textColor(forFraction: 0.76))
+            }
         }
     }
 
@@ -224,30 +346,5 @@ extension Subject {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
         return name
-    }
-}
-
-/// Actions for multi-select. Uses safeAreaInset — not `.bottomBar` — so it sits above the tab bar.
-struct BulkSelectionBar: View {
-    var selectedCount: Int
-    var onFileClaims: () -> Void
-    var onDelete: () -> Void
-
-    var body: some View {
-        HStack(spacing: 16) {
-            Button("File claims", action: onFileClaims)
-                .disabled(selectedCount == 0)
-            Spacer(minLength: 0)
-            Button("Delete", role: .destructive, action: onDelete)
-                .disabled(selectedCount == 0)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
-        .overlay(alignment: .top) {
-            Divider()
-        }
-        .accessibilityElement(children: .contain)
     }
 }

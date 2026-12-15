@@ -25,7 +25,7 @@
 
 ## Learned Workspace Facts
 
-- NPH is a single-student iOS attendance tracker: SwiftUI, SwiftData + CloudKit, iOS 18+, Swift 6, no third-party dependencies.
+- NPH is a single-student iOS attendance tracker: SwiftUI, SwiftData + CloudKit, iOS 18+, Swift 5 language mode on a Swift 6 toolchain (default MainActor isolation), no third-party dependencies.
 - App display name is “Nil Hours Pending” (NPH); marketing/privacy/support live at https://nph.krishg.com (support contact: krish@krishg.com).
 - Single-user personal utility only — private CloudKit sync; no accounts, server, sharing, or export.
 - Entitlements use iCloud container `iCloud.com.krishg.NPH` only (App Group removed with the widget).
@@ -35,3 +35,9 @@
 - Manual add-class supports multiple periods (consecutive 60-minute blocks).
 - Widget extension was removed from the product scope.
 - Christite defaults in-app: subject floors often 75%; semester aggregate minimum commonly ~85% for ESE eligibility context; medical claim band still uses handbook-oriented 75–85 rules in the engine.
+- Times in UI use `ClassTimeFormat` (24-hour, en_GB locale) only.
+- Bulk attendance on Today uses `AttendanceMarking.markAll`.
+- Delete and regenerate paths must never remove marked or claimed classes.
+- Semester numbers must be unique within the store.
+- User-initiated class deletion (Today bulk/swipe, Subject classes) goes through `ClassDeletion` and never removes marked or claimed classes.
+- `ModelContainerFactory` opens the store with `NPHMigrationPlan` (baseline `NPHSchemaV1`) first and falls back to the no-plan open before any backup/recreate.

@@ -1,5 +1,7 @@
 # NPH Minimal Christ UX — Design Spec
 
+> **SUPERSEDED / historical:** Grades, CIA/ESE assessments, and marks UI were removed from NPH. The body below is kept for context only; attendance and claims are the current product.
+
 **Date:** 2026-09-13  
 **Status:** Approved in brainstorming (Approach A)  
 **Product:** NPH — personal attendance + grades for CHRIST (Deemed to be University) students  

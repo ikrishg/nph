@@ -17,101 +17,11 @@ enum SemesterDateDefaults {
     }
 }
 
-struct CreateSemesterView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
-
-    @State private var name = "Sem 1"
-    @State private var number = 1
-    @State private var startDate = Date()
-    @State private var instructionEndDate = SemesterDateDefaults.instructionEnd(from: Date())
-    @State private var endDate = SemesterDateDefaults.semesterEnd(from: Date())
-    @State private var aggregateMin: Double = 85
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    LabeledContent("Semester name") {
-                        TextField("Name", text: $name)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    Stepper("Semester number: \(number)", value: $number, in: 1...20)
-                } footer: {
-                    Text("Number is used for sorting and selecting the active semester.")
-                }
-
-                Section {
-                    DatePicker("Starts", selection: $startDate, displayedComponents: .date)
-                    DatePicker("Last day of classes", selection: $instructionEndDate, displayedComponents: .date)
-                    DatePicker("Semester ends", selection: $endDate, displayedComponents: .date)
-                } header: {
-                    Text("Dates")
-                } footer: {
-                    Text("Classes generate through the last day of classes. Semester ends can be later for exams.")
-                }
-
-                Section {
-                    Stepper(
-                        "Aggregate minimum: \(Int(aggregateMin))%",
-                        value: $aggregateMin,
-                        in: 50...100,
-                        step: 1
-                    )
-                } header: {
-                    Text("ESE eligibility")
-                } footer: {
-                    Text("Christite Handbook: at least 85% aggregate attendance is required for End-Semester Examination admission. Subject floors are often 75%.")
-                }
-            }
-            .navigationTitle("New Semester")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Create") { create() }
-                        .disabled(!canSave)
-                }
-            }
-            .onChange(of: startDate) { _, newStart in
-                if instructionEndDate < newStart {
-                    instructionEndDate = SemesterDateDefaults.instructionEnd(from: newStart)
-                }
-                if endDate < instructionEndDate {
-                    endDate = SemesterDateDefaults.semesterEnd(from: newStart)
-                }
-            }
-        }
-    }
-
-    private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty
-            && instructionEndDate >= startDate
-            && endDate >= instructionEndDate
-    }
-
-    private func create() {
-        let calendar = Calendar.current
-        let semester = Semester(
-            name: name.trimmingCharacters(in: .whitespaces),
-            number: number,
-            startDate: calendar.startOfDay(for: startDate),
-            endDate: calendar.startOfDay(for: endDate),
-            instructionEndDate: calendar.startOfDay(for: instructionEndDate),
-            aggregateMinPercent: aggregateMin
-        )
-        modelContext.insert(semester)
-        try? modelContext.save()
-        selectedSemesterNumber = number
-        dismiss()
-    }
-}
-
 struct EditSemesterView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
+    @Query(sort: \Semester.number) private var allSemesters: [Semester]
     @Bindable var semester: Semester
     var onDone: () -> Void = {}
 
@@ -122,6 +32,9 @@ struct EditSemesterView: View {
     @State private var endDate = Date()
     @State private var aggregateMin: Double = 85
     @State private var confirmDelete = false
+    @State private var savedStartDate = Date()
+    @State private var savedInstructionEndDate = Date()
+    @State private var savedEndDate = Date()
 
     var body: some View {
         NavigationStack {
@@ -132,6 +45,11 @@ struct EditSemesterView: View {
                             .multilineTextAlignment(.trailing)
                     }
                     Stepper("Semester number: \(number)", value: $number, in: 1...20)
+                } footer: {
+                    if numberConflict {
+                        Text("Semester number \(number) is already used.")
+                            .foregroundStyle(.red)
+                    }
                 }
 
                 Section {
@@ -141,7 +59,7 @@ struct EditSemesterView: View {
                 } header: {
                     Text("Dates")
                 } footer: {
-                    Text("Saving rebuilds future generated classes through the last day of classes.")
+                    Text("Changing dates reconciles future timetable classes. Name, number, and aggregate minimum do not.")
                 }
 
                 Section {
@@ -190,7 +108,16 @@ struct EditSemesterView: View {
                 endDate = semester.endDate
                 instructionEndDate = semester.instructionEndDate ?? semester.endDate
                 aggregateMin = semester.aggregateMinPercent
+                savedStartDate = semester.startDate
+                savedInstructionEndDate = semester.instructionEndDate ?? semester.endDate
+                savedEndDate = semester.endDate
             }
+        }
+    }
+
+    private var numberConflict: Bool {
+        allSemesters.contains { other in
+            other.persistentModelID != semester.persistentModelID && other.number == number
         }
     }
 
@@ -198,25 +125,36 @@ struct EditSemesterView: View {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
             && instructionEndDate >= startDate
             && endDate >= instructionEndDate
+            && !numberConflict
+    }
+
+    private var datesChanged: Bool {
+        let calendar = Calendar.current
+        return calendar.startOfDay(for: startDate) != calendar.startOfDay(for: savedStartDate)
+            || calendar.startOfDay(for: instructionEndDate)
+                != calendar.startOfDay(for: savedInstructionEndDate)
+            || calendar.startOfDay(for: endDate) != calendar.startOfDay(for: savedEndDate)
     }
 
     private func save() {
         let calendar = Calendar.current
+        let previousNumber = semester.number
         semester.name = name.trimmingCharacters(in: .whitespaces)
         semester.number = number
         semester.startDate = calendar.startOfDay(for: startDate)
         semester.endDate = calendar.startOfDay(for: endDate)
         semester.instructionEndDate = calendar.startOfDay(for: instructionEndDate)
         semester.aggregateMinPercent = aggregateMin
-        for subject in semester.subjectList {
-            _ = ClassGenerator.deleteFutureGenerated(for: subject, in: modelContext)
+        if datesChanged {
+            _ = ClassGenerator.reconcileFuture(semester: semester, in: modelContext)
+            savedStartDate = semester.startDate
+            savedInstructionEndDate = semester.instructionEndDate ?? semester.endDate
+            savedEndDate = semester.endDate
         }
-        _ = ClassGenerator.generateFromTimetable(
-            semester: semester,
-            filter: .futureOnly,
-            in: modelContext
-        )
-        try? modelContext.save()
+        ModelContextSave.save(modelContext, operation: "EditSemesterView.save")
+        if selectedSemesterNumber == previousNumber {
+            selectedSemesterNumber = number
+        }
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
         onDone()
@@ -224,8 +162,12 @@ struct EditSemesterView: View {
     }
 
     private func deleteSemester() {
+        let deletedNumber = semester.number
         modelContext.delete(semester)
-        try? modelContext.save()
+        ModelContextSave.save(modelContext, operation: "EditSemesterView.delete")
+        if selectedSemesterNumber == deletedNumber {
+            selectedSemesterNumber = 0
+        }
         let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
         NotificationScheduler.shared.reschedule(classes: all)
         onDone()

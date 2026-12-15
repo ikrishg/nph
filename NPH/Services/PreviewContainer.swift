@@ -19,6 +19,47 @@ enum PreviewContainer {
         return container
     }
 
+    /// Two non-overlapping semesters for semester-switch UI tests.
+    @MainActor
+    static func makeTwoSemesters() -> ModelContainer {
+        let container = ModelContainerFactory.make(inMemory: true, cloudKit: false)
+        let context = container.mainContext
+        seedTwoSemesters(into: context)
+        return container
+    }
+
+    @MainActor
+    static func seedTwoSemesters(into context: ModelContext) {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+
+        let pastStart = calendar.date(byAdding: .month, value: -8, to: today)!
+        let pastEnd = calendar.date(byAdding: .month, value: -2, to: today)!
+        let past = Semester(
+            name: "Alpha Semester",
+            number: 1,
+            startDate: pastStart,
+            endDate: pastEnd,
+            instructionEndDate: pastEnd,
+            aggregateMinPercent: 85
+        )
+        context.insert(past)
+
+        let currentStart = calendar.date(byAdding: .month, value: -1, to: today)!
+        let currentEnd = calendar.date(byAdding: .month, value: 5, to: today)!
+        let current = Semester(
+            name: "Beta Semester",
+            number: 2,
+            startDate: currentStart,
+            endDate: currentEnd,
+            instructionEndDate: currentEnd,
+            aggregateMinPercent: 85
+        )
+        context.insert(current)
+
+        try? context.save()
+    }
+
     @MainActor
     static func seed(into context: ModelContext) {
         let calendar = Calendar.current

@@ -7,10 +7,9 @@ import SwiftUI
 import SwiftData
 
 struct ContentView: View {
-    private var todayDay: Int {
-        Calendar.current.component(.day, from: .now)
-    }
+    @Environment(\.scenePhase) private var scenePhase
 
+    @State private var todayDay = Calendar.current.component(.day, from: .now)
     @State private var selectedTab: AppTab = Self.launchTab
 
     private enum AppTab: Hashable {
@@ -41,6 +40,18 @@ struct ContentView: View {
                 ClaimsView()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refreshTodayTabIcon()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                refreshTodayTabIcon()
+            }
+        }
+    }
+
+    private func refreshTodayTabIcon() {
+        todayDay = Calendar.current.component(.day, from: .now)
     }
 }
 

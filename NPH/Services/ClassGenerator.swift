@@ -28,6 +28,36 @@ enum ClassTimeFilter: Sendable {
     case entireRange
 }
 
+/// User-initiated class deletion. Marked or claimed classes are never removed.
+enum ClassDeletion {
+    static func isDeletable(_ instance: ClassInstance) -> Bool {
+        instance.status == .unmarked && instance.claim == nil
+    }
+
+    /// Deletes only unmarked, claim-less rows. Returns how many were removed and how many were kept.
+    @MainActor
+    @discardableResult
+    static func delete(
+        _ instances: [ClassInstance],
+        in context: ModelContext
+    ) -> (deleted: Int, kept: Int) {
+        var deleted = 0
+        var kept = 0
+        for instance in instances {
+            if isDeletable(instance) {
+                context.delete(instance)
+                deleted += 1
+            } else {
+                kept += 1
+            }
+        }
+        if deleted > 0 {
+            ModelContextSave.save(context, operation: "ClassDeletion.delete")
+        }
+        return (deleted, kept)
+    }
+}
+
 enum ClassGenerator {
     /// Inclusive blackout ranges as calendar day bounds.
     struct BlackoutRange: Equatable, Sendable {
@@ -149,8 +179,16 @@ enum ClassGenerator {
             inserted += 1
         }
 
-        try? context.save()
+        ModelContextSave.save(context, operation: "generate")
         return (inserted, batchID)
+    }
+
+    private static func isDeletableFutureGenerated(_ instance: ClassInstance, now: Date) -> Bool {
+        guard instance.origin == .generated else { return false }
+        guard instance.start > now else { return false }
+        guard instance.status == .unmarked else { return false }
+        guard instance.claim == nil else { return false }
+        return true
     }
 
     /// Generation window for a subject: semester span clamped by optional course dates.
@@ -249,6 +287,72 @@ enum ClassGenerator {
         return total
     }
 
+    /// Drops only future generated rows that are unmarked, claim-less, and absent from the current timetable window.
+    @MainActor
+    @discardableResult
+    static func reconcileFuture(
+        semester: Semester,
+        in context: ModelContext,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> (deleted: Int, inserted: Int) {
+        let blackouts = blackoutRanges(from: semester)
+        let grouped = Dictionary(grouping: semester.timetableSlotList) { slot in
+            slot.subject?.persistentModelID
+        }
+        var deleted = 0
+        var inserted = 0
+
+        for subject in semester.subjectList {
+            let weekly = grouped[subject.persistentModelID]?.map(\.asWeeklySlot) ?? []
+            let proposedKeys: Set<TimeInterval>
+            if let window = generationWindow(for: subject, semester: semester, calendar: calendar),
+               !weekly.isEmpty {
+                proposedKeys = Set(
+                    proposedStarts(
+                        slots: weekly,
+                        rangeStart: window.start,
+                        rangeEnd: window.end,
+                        filter: .futureOnly,
+                        blackouts: blackouts,
+                        now: now,
+                        calendar: calendar
+                    ).map(\.start.timeIntervalSince1970)
+                )
+            } else {
+                proposedKeys = []
+            }
+
+            let stale = subject.classList.filter { instance in
+                guard isDeletableFutureGenerated(instance, now: now) else { return false }
+                return !proposedKeys.contains(instance.start.timeIntervalSince1970)
+            }
+            for instance in stale {
+                context.delete(instance)
+                deleted += 1
+            }
+
+            if let window = generationWindow(for: subject, semester: semester, calendar: calendar),
+               !weekly.isEmpty {
+                let result = generate(
+                    for: subject,
+                    slots: weekly,
+                    rangeStart: window.start,
+                    rangeEnd: window.end,
+                    filter: .futureOnly,
+                    blackouts: blackouts,
+                    in: context,
+                    now: now,
+                    calendar: calendar
+                )
+                inserted += result.inserted
+            }
+        }
+
+        ModelContextSave.save(context, operation: "reconcileFuture")
+        return (deleted, inserted)
+    }
+
     /// Future-only delete of generated classes. Manual rows are never swept.
     @MainActor
     @discardableResult
@@ -262,8 +366,7 @@ enum ClassGenerator {
     ) -> Int {
         var deleted = 0
         let targets = subject.classList.filter { instance in
-            guard instance.origin == .generated else { return false }
-            guard instance.start > now else { return false }
+            guard isDeletableFutureGenerated(instance, now: now) else { return false }
             if let batchID, instance.generationBatchID != batchID { return false }
             if let startInclusive, instance.start < startInclusive { return false }
             if let endInclusive, instance.start > endInclusive { return false }
@@ -273,7 +376,7 @@ enum ClassGenerator {
             context.delete(instance)
             deleted += 1
         }
-        try? context.save()
+        ModelContextSave.save(context, operation: "deleteFutureGenerated")
         return deleted
     }
 
@@ -295,6 +398,7 @@ enum ClassGenerator {
             let targets = subject.classList.filter { instance in
                 guard instance.origin == .generated else { return false }
                 guard instance.status == .unmarked else { return false }
+                guard instance.claim == nil else { return false }
                 let day = calendar.startOfDay(for: instance.start)
                 return day >= start && day <= end
             }
@@ -303,7 +407,7 @@ enum ClassGenerator {
                 deleted += 1
             }
         }
-        try? context.save()
+        ModelContextSave.save(context, operation: "deleteUnmarkedGenerated")
         return deleted
     }
 
@@ -331,7 +435,7 @@ enum ClassGenerator {
                 in: context,
                 calendar: calendar
             )
-            try? context.save()
+            ModelContextSave.save(context, operation: "applyNoClassesDay:update")
             return existing
         }
         let blackout = Blackout(
@@ -348,7 +452,7 @@ enum ClassGenerator {
             in: context,
             calendar: calendar
         )
-        try? context.save()
+        ModelContextSave.save(context, operation: "applyNoClassesDay")
         return blackout
     }
 
@@ -373,22 +477,18 @@ enum ClassGenerator {
         for blackout in matches {
             context.delete(blackout)
         }
-        try? context.save()
+        ModelContextSave.save(context, operation: "cancelNoClassesDay")
         regenerateAfterBlackoutChange(semester: semester, in: context)
         return true
     }
 
-    /// After removing a blackout range, refill future generated classes that were skipped.
+    /// After blackout add/remove/edit, reconcile future generated rows with the timetable.
     @MainActor
     static func regenerateAfterBlackoutChange(
         semester: Semester,
         in context: ModelContext
     ) {
-        _ = generateFromTimetable(
-            semester: semester,
-            filter: .futureOnly,
-            in: context
-        )
+        _ = reconcileFuture(semester: semester, in: context)
     }
 
     @MainActor
@@ -407,7 +507,7 @@ enum ClassGenerator {
             subject: subject
         )
         context.insert(row)
-        try? context.save()
+        ModelContextSave.save(context, operation: "addManual")
         return row
     }
 
@@ -481,7 +581,7 @@ enum ClassGenerator {
             context.insert(row)
             inserted += 1
         }
-        try? context.save()
+        ModelContextSave.save(context, operation: "addSummaryStanding")
         return inserted
     }
 }

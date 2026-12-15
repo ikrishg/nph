@@ -2,14 +2,15 @@
 
 **Last updated:** 13 September 2026
 
-Nil Hours Pending (“NPH”, “the App”) is a personal attendance and grades tracker for a single student. It is provided by Krish Gupta.
+Nil Hours Pending (“NPH”, “the App”) is a personal attendance and claims tracker for a single student. It is provided by Krish Gupta.
 
 This policy is published at [https://nph.krishg.com/privacy](https://nph.krishg.com/privacy).
 
 ## What the App stores
 
-- Semester, subject, timetable, class, attendance, claim, assessment, and blackout data you enter
+- Semester, subject, timetable, class, attendance, claim, and blackout data you enter
 - Optional local notification schedules for class reminders
+- Legacy assessment-related fields may remain in the local store for upgrade compatibility; the App does not surface assessment or grade entry in the UI
 
 Data is stored on your device using Apple’s SwiftData / Core Data stack.
 
@@ -22,7 +23,7 @@ If you are signed into iCloud on your device, the App may sync your personal dat
 - No analytics SDKs
 - No advertising identifiers used for ads
 - No third-party trackers
-- No server operated by the developer that receives your attendance or grade data
+- No server operated by the developer that receives your attendance or claim data
 
 ## Notifications
 

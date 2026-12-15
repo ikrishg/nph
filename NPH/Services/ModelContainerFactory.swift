@@ -10,16 +10,42 @@ import Foundation
 import SwiftData
 import OSLog
 
+/// Baseline schema. Future model changes: add `NPHSchemaV2` (copy models as nested snapshots),
+/// append it to `NPHMigrationPlan.schemas`, and add a `MigrationStage`.
+enum NPHSchemaV1: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(1, 0, 0) }
+
+    static var models: [any PersistentModel.Type] {
+        [
+            Semester.self,
+            Subject.self,
+            ClassInstance.self,
+            Claim.self,
+            Assessment.self,
+            TimetableSlot.self,
+            Blackout.self,
+        ]
+    }
+}
+
+enum NPHMigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [NPHSchemaV1.self] }
+    static var stages: [MigrationStage] { [] }
+}
+
 enum ModelContainerFactory {
-    static let schema = Schema([
-        Semester.self,
-        Subject.self,
-        ClassInstance.self,
-        Claim.self,
-        Assessment.self,
-        TimetableSlot.self,
-        Blackout.self,
-    ])
+    static let schema = Schema(NPHSchemaV1.models, version: NPHSchemaV1.versionIdentifier)
+
+    /// Opens with the migration plan first. If the on-disk store predates versioning and its hash does not
+    /// match V1, retry without the plan (the previous behaviour) so existing data still opens.
+    private static func open(_ config: ModelConfiguration) throws -> ModelContainer {
+        do {
+            return try ModelContainer(for: schema, migrationPlan: NPHMigrationPlan.self, configurations: [config])
+        } catch {
+            log.error("Opening with migration plan failed, retrying without: \(error.localizedDescription, privacy: .public)")
+            return try ModelContainer(for: schema, configurations: [config])
+        }
+    }
 
     static let cloudKitContainerID = "iCloud.com.krishg.NPH"
 
@@ -60,7 +86,7 @@ enum ModelContainerFactory {
                 cloudKitDatabase: .automatic
             )
             do {
-                let container = try ModelContainer(for: schema, configurations: [cloudConfig])
+                let container = try open(cloudConfig)
                 log.info("Opened store with CloudKit at \(storeURL.path, privacy: .public)")
                 return container
             } catch {
@@ -74,14 +100,14 @@ enum ModelContainerFactory {
             cloudKitDatabase: .none
         )
         do {
-            let container = try ModelContainer(for: schema, configurations: [localConfig])
+            let container = try open(localConfig)
             log.info("Opened local-only store at \(storeURL.path, privacy: .public)")
             return container
         } catch {
             log.error("Local store failed to open: \(error.localizedDescription, privacy: .public). Backing up then recreating empty store.")
             backupCorruptStore()
             do {
-                return try ModelContainer(for: schema, configurations: [localConfig])
+                return try open(localConfig)
             } catch {
                 log.fault("Recreated store also failed; using in-memory. \(error.localizedDescription, privacy: .public)")
                 let memory = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)

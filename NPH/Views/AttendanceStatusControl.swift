@@ -8,41 +8,115 @@
 import SwiftUI
 import SwiftData
 
+struct AttendanceQuickMarkButtons: View {
+    var onPresent: () -> Void
+    var onAbsent: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button("Present", action: onPresent)
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+                .frame(minWidth: 44, minHeight: 44)
+            Button("Absent", action: onAbsent)
+                .buttonStyle(.bordered)
+                .tint(.red)
+                .frame(minWidth: 44, minHeight: 44)
+        }
+    }
+}
+
 struct AttendanceStatusControl: View {
     @Environment(\.modelContext) private var modelContext
     let instance: ClassInstance
     var onChanged: () -> Void = {}
 
+    @State private var confirmClaimRemoval = false
+    @State private var pendingStatus: AttendanceStatus?
+
     var body: some View {
-        Menu {
-            Button {
-                setStatus(.present)
-            } label: {
-                Label("Present", systemImage: "checkmark.circle.fill")
-            }
-            Button {
-                setStatus(.absent)
-            } label: {
-                Label("Absent", systemImage: "xmark.circle.fill")
-            }
-            if instance.status != .unmarked {
-                Button(role: .destructive) {
-                    setStatus(.unmarked)
+        Group {
+            if instance.status == .unmarked {
+                AttendanceQuickMarkButtons(
+                    onPresent: { attemptSetStatus(.present) },
+                    onAbsent: { attemptSetStatus(.absent) }
+                )
+            } else {
+                Menu {
+                    Button {
+                        attemptSetStatus(.present)
+                    } label: {
+                        Label("Present", systemImage: "checkmark.circle.fill")
+                    }
+                    Button {
+                        attemptSetStatus(.absent)
+                    } label: {
+                        Label("Absent", systemImage: "xmark.circle.fill")
+                    }
+                    if instance.status != .unmarked {
+                        Button(role: .destructive) {
+                            attemptSetStatus(.unmarked)
+                        } label: {
+                            Label("Clear", systemImage: "circle")
+                        }
+                    }
                 } label: {
-                    Label("Clear", systemImage: "circle")
+                    statusLabel
+                        .contentShape(Rectangle())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .padding(.horizontal, 4)
                 }
+                .accessibilityLabel("Attendance \(instance.status.rawValue)")
+                .accessibilityHint("Change attendance")
             }
-        } label: {
-            statusLabel
-                .contentShape(Rectangle())
-                .frame(minWidth: 44, minHeight: 44)
-                .padding(.horizontal, 4)
         }
-        .accessibilityLabel("Attendance \(instance.status.rawValue)")
-        .accessibilityHint("Change attendance")
+        .confirmationDialog(
+            claimRemovalTitle,
+            isPresented: $confirmClaimRemoval,
+            titleVisibility: .visible
+        ) {
+            Button(claimRemovalConfirmLabel, role: .destructive) {
+                if let pendingStatus {
+                    applyStatus(pendingStatus)
+                }
+                pendingStatus = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingStatus = nil
+            }
+        } message: {
+            Text(claimRemovalMessage)
+        }
     }
 
-    private func setStatus(_ status: AttendanceStatus) {
+    private var claimRemovalTitle: String {
+        if pendingStatus == .unmarked {
+            return "Clear attendance"
+        }
+        return "Mark present"
+    }
+
+    private var claimRemovalConfirmLabel: String {
+        pendingStatus == .unmarked ? "Clear" : "Mark present"
+    }
+
+    private var claimRemovalMessage: String {
+        if pendingStatus == .unmarked {
+            return "Clearing attendance removes this claim."
+        }
+        return "Marking present removes this claim."
+    }
+
+    private func attemptSetStatus(_ status: AttendanceStatus) {
+        if AttendanceMarking.claimWouldBeRemoved(instance, newStatus: status) {
+            pendingStatus = status
+            confirmClaimRemoval = true
+        } else {
+            applyStatus(status)
+        }
+    }
+
+    private func applyStatus(_ status: AttendanceStatus) {
         AttendanceMarking.mark(instance, status: status, in: modelContext)
         onChanged()
     }
@@ -60,6 +134,8 @@ struct AttendanceStatusControl: View {
                 .labelStyle(.titleAndIcon)
                 .font(.subheadline)
                 .foregroundStyle(ClaimDisplayColor.absentTint(for: instance.claim))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         case .unmarked:
             Label("Mark", systemImage: "circle")
                 .labelStyle(.titleAndIcon)
@@ -73,7 +149,7 @@ struct AttendanceStatusControl: View {
             return "Absent"
         }
         switch claim.type {
-        case .extracurricular: return "Extra"
+        case .extracurricular: return "Extracurricular"
         case .medical: return "Medical"
         case .cpcg: return "CPCG"
         }
@@ -88,13 +164,15 @@ struct AttendanceSwipeModifier: ViewModifier {
     var onDelete: (() -> Void)?
     var onChanged: () -> Void = {}
 
+    @State private var confirmClaimRemoval = false
+    @State private var pendingStatus: AttendanceStatus?
+
     func body(content: Content) -> some View {
         content
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 if instance.status != .present {
                     Button {
-                        AttendanceMarking.mark(instance, status: .present, in: modelContext)
-                        onChanged()
+                        attemptMark(.present)
                     } label: {
                         Label("Present", systemImage: "checkmark")
                     }
@@ -102,8 +180,7 @@ struct AttendanceSwipeModifier: ViewModifier {
                 }
                 if instance.status != .absent {
                     Button {
-                        AttendanceMarking.mark(instance, status: .absent, in: modelContext)
-                        onChanged()
+                        attemptMark(.absent)
                     } label: {
                         Label("Absent", systemImage: "xmark")
                     }
@@ -111,8 +188,7 @@ struct AttendanceSwipeModifier: ViewModifier {
                 }
                 if instance.status != .unmarked {
                     Button {
-                        AttendanceMarking.mark(instance, status: .unmarked, in: modelContext)
-                        onChanged()
+                        attemptMark(.unmarked)
                     } label: {
                         Label("Clear", systemImage: "circle")
                     }
@@ -144,6 +220,38 @@ struct AttendanceSwipeModifier: ViewModifier {
                     }
                 }
             }
+            .confirmationDialog(
+                pendingStatus == .unmarked ? "Clear attendance" : "Mark present",
+                isPresented: $confirmClaimRemoval,
+                titleVisibility: .visible
+            ) {
+                Button(pendingStatus == .unmarked ? "Clear" : "Mark present", role: .destructive) {
+                    if let pendingStatus {
+                        AttendanceMarking.mark(instance, status: pendingStatus, in: modelContext)
+                        onChanged()
+                    }
+                    pendingStatus = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingStatus = nil
+                }
+            } message: {
+                Text(
+                    pendingStatus == .unmarked
+                        ? "Clearing attendance removes this claim."
+                        : "Marking present removes this claim."
+                )
+            }
+    }
+
+    private func attemptMark(_ status: AttendanceStatus) {
+        if AttendanceMarking.claimWouldBeRemoved(instance, newStatus: status) {
+            pendingStatus = status
+            confirmClaimRemoval = true
+        } else {
+            AttendanceMarking.mark(instance, status: status, in: modelContext)
+            onChanged()
+        }
     }
 }
 

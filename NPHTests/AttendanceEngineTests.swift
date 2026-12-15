@@ -415,4 +415,165 @@ struct AttendanceEngineTests {
         #expect(abs(projected - (90.0 / 105.0)) < 1e-12)
         #expect(AttendanceEngine.displayPercent(projected) == 85.7)
     }
+
+    // MARK: unreachable minimum & remaining hours
+
+    @Test func minimumNotReachableWhenNeededExceedsRemainingHours() {
+        // 30/42 conducted (71.4%), 60 expected → 18 hours left; need 38 presents for 85%.
+        let subject = AttendanceSubjectInput(
+            expectedHours: 60,
+            minPercentWithClaims: 85,
+            classes: classes(present: 30, absentWithoutClaim: 12)
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 50,
+            aggregateAttendance: nil
+        )
+        #expect(result.remainingHours == 18)
+        #expect(result.classesNeededToReachMinimum == 38)
+        #expect(!result.minimumReachable)
+        #expect(abs((result.bestPossibleFraction ?? 0) - 0.80) < 1e-9) // 48/60
+    }
+
+    @Test func minimumReachableWhenEnoughHoursRemain() {
+        // 7/10 = 70%, need 2 for 75%, 90 expected → plenty remaining.
+        let subject = AttendanceSubjectInput(
+            expectedHours: 90,
+            minPercentWithClaims: 75,
+            classes: classes(present: 7, absentWithoutClaim: 3)
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 50,
+            aggregateAttendance: nil
+        )
+        #expect(result.classesNeededToReachMinimum == 2)
+        #expect(result.minimumReachable)
+        #expect(result.remainingHours == 80)
+    }
+
+    // MARK: consistent skip projection
+
+    @Test func maxConsistentSkipsCapsExpectedHoursBudget() {
+        // 90/100 at 85% min → math allows 5 skips; budget 3 → cap 3.
+        let x = AttendanceEngine.maxConsistentSkips(
+            standingPresent: 90,
+            total: 100,
+            minPercent: 85,
+            expectedHoursBudget: 3,
+            remainingHours: 50
+        )
+        #expect(x == 3)
+    }
+
+    @Test func consistentSkipsUsesConductedNotExpectedBudgetAlone() {
+        // Early semester: 6/7 conducted, 60 expected — budget may be large but projection caps at 1 skip for 75%.
+        let subject = AttendanceSubjectInput(
+            expectedHours: 60,
+            minPercentWithClaims: 75,
+            classes: classes(present: 6, absentWithoutClaim: 1)
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 50,
+            aggregateAttendance: nil
+        )
+        #expect(result.consistentSkipsRemaining == 1)
+        let projected = result.percentAfterSkipping(1)!
+        #expect(AttendanceEngine.displayPercent(projected) == 75.0) // 6/8
+        #expect(projected * 100.0 >= 75.0)
+    }
+
+    @Test func medicalExcludedCountOutsideBand() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 374,
+                absentWithoutClaim: 120,
+                credited: [(.medical, 3)],
+                pending: [(.medical, 2)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(result.medicalExcludedCount == 5)
+        #expect(result.creditedAbsenceCount == 0)
+        #expect(result.submittedAbsenceCount == 0)
+    }
+
+    @Test func medicalExcludedZeroInsideBand() {
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: classes(
+                present: 76,
+                absentWithoutClaim: 20,
+                credited: [(.medical, 4)]
+            )
+        )
+        let result = AttendanceEngine.computeSubject(
+            subject,
+            aggregateMinPercent: 85,
+            aggregateAttendance: nil
+        )
+        #expect(result.medicalExcludedCount == 0)
+        #expect(result.creditedAbsenceCount == 4)
+    }
+
+    // MARK: ESE eligibility text
+
+    @Test func eseEligibilityCanMissWhenAboveMinimum() {
+        let subjects = [
+            AttendanceSubjectInput(
+                expectedHours: 100,
+                minPercentWithClaims: 75,
+                classes: classes(present: 90, absentWithoutClaim: 10)
+            ),
+        ]
+        let aggregate = AttendanceEngine.computeAggregate(
+            subjects: subjects,
+            aggregateMinPercent: 85
+        )
+        let text = AttendanceEngine.eseEligibilityText(aggregate: aggregate, minPercent: 85)
+        #expect(text?.primary == "ESE 85%: can miss \(aggregate.consistentSkipsRemaining) more")
+        #expect(text?.primary.contains("attend") == false)
+    }
+
+    @Test func eseEligibilityAttendWhenBelowMinimum() {
+        let subjects = [
+            AttendanceSubjectInput(
+                expectedHours: 100,
+                minPercentWithClaims: 75,
+                classes: classes(present: 70, absentWithoutClaim: 30)
+            ),
+        ]
+        let aggregate = AttendanceEngine.computeAggregate(
+            subjects: subjects,
+            aggregateMinPercent: 85
+        )
+        let text = AttendanceEngine.eseEligibilityText(aggregate: aggregate, minPercent: 85)
+        #expect(text?.primary.hasPrefix("ESE 85%: attend ") == true)
+    }
+
+    @Test func eseEligibilityCantReachWhenBestBelowMinimum() {
+        let subjects = [
+            AttendanceSubjectInput(
+                expectedHours: 60,
+                minPercentWithClaims: 75,
+                classes: classes(present: 30, absentWithoutClaim: 12)
+            ),
+        ]
+        let aggregate = AttendanceEngine.computeAggregate(
+            subjects: subjects,
+            aggregateMinPercent: 85
+        )
+        let text = AttendanceEngine.eseEligibilityText(aggregate: aggregate, minPercent: 85)
+        #expect(text?.primary.contains("can't reach") == true)
+        #expect(text?.primary.contains("80.0%") == true)
+    }
 }

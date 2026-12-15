@@ -1,0 +1,56 @@
+//
+//  SemesterSwitcherMenu.swift
+//  NPH
+//
+
+import SwiftData
+import SwiftUI
+
+/// Shared semester picker for tab toolbars.
+struct SemesterSwitcherMenu: View {
+    let semesters: [Semester]
+    @Binding var selectedSemesterNumber: Int
+    var onSelected: () -> Void = {}
+    var onNewSemester: (() -> Void)?
+    var onEditSemester: (() -> Void)?
+    var onManageBlackouts: (() -> Void)?
+
+    private var selectedSemester: Semester? {
+        SemesterSelection.resolveStored(
+            from: semesters,
+            storedNumber: selectedSemesterNumber
+        )
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(semesters, id: \.persistentModelID) { semester in
+                Button {
+                    selectedSemesterNumber = semester.number
+                    onSelected()
+                } label: {
+                    if semester.number == selectedSemester?.number {
+                        Label(semester.name, systemImage: "checkmark")
+                    } else {
+                        Text(semester.name)
+                    }
+                }
+            }
+            if onEditSemester != nil || onManageBlackouts != nil || onNewSemester != nil {
+                Divider()
+            }
+            if let onEditSemester, selectedSemester != nil {
+                Button("Edit semester", systemImage: "pencil", action: onEditSemester)
+            }
+            if let onManageBlackouts, selectedSemester != nil {
+                Button("Manage blackouts", systemImage: "calendar.badge.minus", action: onManageBlackouts)
+            }
+            if let onNewSemester {
+                Button("New semester", systemImage: "plus", action: onNewSemester)
+            }
+        } label: {
+            Label("Semester", systemImage: "calendar")
+        }
+        .accessibilityLabel("Semester")
+    }
+}

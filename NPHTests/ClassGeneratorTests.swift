@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftData
 import Testing
 @testable import NPH
 
@@ -48,5 +49,201 @@ struct ClassGeneratorTests {
         #expect(ClassGenerator.dayIsBlackedOut(day(2026, 3, 11), blackouts: [range], calendar: calendar))
         #expect(ClassGenerator.dayIsBlackedOut(day(2026, 3, 12), blackouts: [range], calendar: calendar))
         #expect(!ClassGenerator.dayIsBlackedOut(day(2026, 3, 13), blackouts: [range], calendar: calendar))
+    }
+}
+
+@MainActor
+struct ClassGeneratorReconcileTests {
+    private let calendar = Calendar(identifier: .gregorian)
+
+    private func day(_ y: Int, _ m: Int, _ d: Int, hour: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
+    }
+
+    private func makeContext() -> ModelContext {
+        ModelContainerFactory.make(inMemory: true, cloudKit: false).mainContext
+    }
+
+    @Test func markedFutureRowWithClaimSurvivesTimetableReconcile() throws {
+        let context = makeContext()
+        let now = day(2026, 1, 5, hour: 8)
+        let semester = Semester(
+            name: "Sem 1",
+            number: 1,
+            startDate: day(2026, 1, 5),
+            endDate: day(2026, 2, 28),
+            instructionEndDate: day(2026, 2, 28)
+        )
+        let subject = Subject(
+            name: "MAT",
+            code: "MAT",
+            credits: 2,
+            expectedHours: 60,
+            semester: semester
+        )
+        context.insert(semester)
+        context.insert(subject)
+
+        let start = day(2026, 1, 12, hour: 9)
+        let end = calendar.date(byAdding: .minute, value: 60, to: start)!
+        let instance = ClassInstance(
+            start: start,
+            end: end,
+            status: .absent,
+            origin: .generated,
+            generationBatchID: UUID(),
+            subject: subject
+        )
+        let claim = Claim(type: .medical, status: .planned, classInstance: instance)
+        context.insert(instance)
+        context.insert(claim)
+        let claimRowID = instance.persistentModelID
+
+        let tuesdaySlot = TimetableSlot(
+            weekday: 3,
+            hour: 10,
+            minute: 0,
+            subject: subject,
+            semester: semester
+        )
+        context.insert(tuesdaySlot)
+        try context.save()
+
+        _ = ClassGenerator.reconcileFuture(
+            semester: semester,
+            in: context,
+            now: now,
+            calendar: calendar
+        )
+
+        let fetched = try context.fetch(FetchDescriptor<ClassInstance>())
+        #expect(fetched.contains { $0.persistentModelID == claimRowID })
+        #expect(fetched.first(where: { $0.persistentModelID == claimRowID })?.claim != nil)
+    }
+
+    @Test func reconcileKeepsIdentityForUnchangedFutureRows() throws {
+        let context = makeContext()
+        let now = day(2026, 1, 5, hour: 8)
+        let semester = Semester(
+            name: "Sem 1",
+            number: 1,
+            startDate: day(2026, 1, 5),
+            endDate: day(2026, 2, 28),
+            instructionEndDate: day(2026, 2, 28)
+        )
+        let subject = Subject(
+            name: "MAT",
+            code: "MAT",
+            credits: 2,
+            expectedHours: 60,
+            semester: semester
+        )
+        context.insert(semester)
+        context.insert(subject)
+        let mondaySlot = TimetableSlot(
+            weekday: 2,
+            hour: 9,
+            minute: 0,
+            subject: subject,
+            semester: semester
+        )
+        context.insert(mondaySlot)
+        try context.save()
+
+        _ = ClassGenerator.generateFromTimetable(
+            semester: semester,
+            filter: .futureOnly,
+            in: context,
+            now: now,
+            calendar: calendar
+        )
+        let beforeIDs = Set(subject.classList.map(\.persistentModelID))
+        #expect(!beforeIDs.isEmpty)
+
+        _ = ClassGenerator.reconcileFuture(
+            semester: semester,
+            in: context,
+            now: now,
+            calendar: calendar
+        )
+
+        let afterIDs = Set(subject.classList.map(\.persistentModelID))
+        #expect(beforeIDs.isSubset(of: afterIDs))
+    }
+
+    @Test func reconcileAfterRenameOnlyInsertsNothing() throws {
+        let context = makeContext()
+        let now = day(2026, 1, 5, hour: 8)
+        let semester = Semester(
+            name: "Old name",
+            number: 1,
+            startDate: day(2026, 1, 5),
+            endDate: day(2026, 2, 28),
+            instructionEndDate: day(2026, 2, 28)
+        )
+        let subject = Subject(
+            name: "MAT",
+            code: "MAT",
+            credits: 2,
+            expectedHours: 60,
+            semester: semester
+        )
+        context.insert(semester)
+        context.insert(subject)
+        context.insert(
+            TimetableSlot(weekday: 2, hour: 9, minute: 0, subject: subject, semester: semester)
+        )
+        try context.save()
+
+        _ = ClassGenerator.generateFromTimetable(
+            semester: semester,
+            filter: .futureOnly,
+            in: context,
+            now: now,
+            calendar: calendar
+        )
+        let countBefore = subject.classList.count
+        #expect(countBefore > 0)
+        semester.name = "Renamed"
+        let result = ClassGenerator.reconcileFuture(
+            semester: semester,
+            in: context,
+            now: now,
+            calendar: calendar
+        )
+
+        #expect(result.inserted == 0)
+        #expect(result.deleted == 0)
+        #expect(subject.classList.count == countBefore)
+    }
+}
+
+@MainActor
+struct ClassDeletionTests {
+    @Test func deleteKeepsMarkedAndClaimedClasses() throws {
+        let container = ModelContainerFactory.make(inMemory: true)
+        let context = container.mainContext
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        func row(_ offset: Double, _ status: AttendanceStatus) -> ClassInstance {
+            let r = ClassInstance(
+                start: base.addingTimeInterval(offset * 3600),
+                end: base.addingTimeInterval(offset * 3600 + 3600),
+                status: status
+            )
+            context.insert(r)
+            return r
+        }
+        let unmarked = row(0, .unmarked)
+        let present = row(1, .present)
+        let claimed = row(2, .absent)
+        let claim = Claim(type: .medical, classInstance: claimed)
+        context.insert(claim)
+        claimed.claim = claim
+
+        let result = ClassDeletion.delete([unmarked, present, claimed], in: context)
+        #expect(result.deleted == 1)
+        #expect(result.kept == 2)
+        #expect(ClassDeletion.isDeletable(present) == false)
+        #expect(ClassDeletion.isDeletable(claimed) == false)
     }
 }

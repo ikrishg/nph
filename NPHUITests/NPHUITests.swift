@@ -2,42 +2,42 @@
 //  NPHUITests.swift
 //  NPHUITests
 //
-//  Created by Krish Gupta on 12/09/26.
-//
 
 import XCTest
 
 final class NPHUITests: XCTestCase {
-
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    func testMainTabsSmokeWithScreenshotSeed() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-screenshots"]
         app.launch()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
-    }
+        let todayTab = app.tabBars.buttons["Today"]
+        XCTAssertTrue(todayTab.waitForExistence(timeout: 10))
 
-    @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
-        }
+        let subjectsTab = app.tabBars.buttons["Subjects"]
+        let claimsTab = app.tabBars.buttons["Claims"]
+        XCTAssertTrue(subjectsTab.waitForExistence(timeout: 5))
+        XCTAssertTrue(claimsTab.waitForExistence(timeout: 5))
+
+        let percentElement = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "%"))
+            .firstMatch
+        XCTAssertTrue(percentElement.waitForExistence(timeout: 10), "Today should show aggregate attendance %")
+
+        subjectsTab.tap()
+        let subjectRow = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label MATCHES %@", "CSC[0-9]{3}"))
+            .firstMatch
+        XCTAssertTrue(subjectRow.waitForExistence(timeout: 10), "Subjects should list at least one course code")
+
+        claimsTab.tap()
+        let segmented = app.segmentedControls.firstMatch
+        XCTAssertTrue(segmented.waitForExistence(timeout: 10), "Claims should show status segmented filter")
+        XCTAssertTrue(segmented.buttons["All"].waitForExistence(timeout: 5))
     }
 }
