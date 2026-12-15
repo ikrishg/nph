@@ -38,6 +38,10 @@ final class NPHUITests: XCTestCase {
         claimsTab.tap()
         let segmented = app.segmentedControls.firstMatch
         XCTAssertTrue(segmented.waitForExistence(timeout: 10), "Claims should show status segmented filter")
-        XCTAssertTrue(segmented.buttons["All"].waitForExistence(timeout: 5))
+        // Active segment label carries the count ("All 52"), so match by prefix.
+        let allSegment = segmented.buttons
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "All"))
+            .firstMatch
+        XCTAssertTrue(allSegment.waitForExistence(timeout: 5))
     }
 }
