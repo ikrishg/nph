@@ -64,6 +64,16 @@ struct OnboardingWizardView: View {
         }
     }
 
+    private var dateRangeConflict: Bool {
+        let candidate = SemesterSelectionCandidate(number: number, startDate: startDate, endDate: endDate)
+        return existingSemesters.contains { other in
+            if let semester, other.persistentModelID == semester.persistentModelID {
+                return false
+            }
+            return candidate.overlaps(other.selectionCandidate)
+        }
+    }
+
     private var hasStandingEntry: Bool {
         standingRows.contains { row in
             !row.presentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -164,6 +174,7 @@ struct OnboardingWizardView: View {
                         || instructionEndDate < startDate
                         || endDate < instructionEndDate
                         || numberConflict
+                        || dateRangeConflict
                 )
         case .subjects:
             Button("Next: Timetable") { step = .timetable }
@@ -198,6 +209,10 @@ struct OnboardingWizardView: View {
             } header: {
                 Text("Dates")
             } footer: {
+                if dateRangeConflict {
+                    Text("These dates overlap another semester.")
+                        .foregroundStyle(.red)
+                }
                 Text("Example: classes 8 Jun–26 Sep, semester ends 18 Oct for exams.")
             }
             Section {

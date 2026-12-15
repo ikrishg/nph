@@ -235,7 +235,7 @@ struct TodayView: View {
                 exitSelection()
                 refresh()
             }
-            .onChange(of: allClasses.count) { _, _ in refresh() }
+            .onChange(of: classChangeToken) { _, _ in refresh() }
             .onChange(of: semesters.count) { _, _ in refresh() }
             .onChange(of: showUnmarked) { _, isShowing in
                 if !isShowing { refresh() }
@@ -561,6 +561,19 @@ struct TodayView: View {
 
     private func rescheduleNotifications() {
         NotificationScheduler.shared.reschedule(in: modelContext)
+    }
+
+    /// Changes whenever any class mark/claim changes (not just on count changes —
+    /// a notification action can flip a status while this screen is visible).
+    private var classChangeToken: Int {
+        var hasher = Hasher()
+        hasher.combine(allClasses.count)
+        for instance in allClasses {
+            hasher.combine(instance.status.rawValue)
+            hasher.combine(instance.claim?.status.rawValue ?? "")
+            hasher.combine(instance.claim?.type.rawValue ?? "")
+        }
+        return hasher.finalize()
     }
 
     private func refresh() {

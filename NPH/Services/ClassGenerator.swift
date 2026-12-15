@@ -597,7 +597,11 @@ enum ClassGenerator {
             context.delete(existing)
         }
 
-        let dayStart = calendar.startOfDay(for: anchorDay)
+        var dayStart = calendar.startOfDay(for: anchorDay)
+        // Sundays are skipped entirely — summary rows anchor on Monday instead.
+        if calendar.component(.weekday, from: dayStart) == 1 {
+            dayStart = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart
+        }
         var inserted = 0
         for index in 0..<total {
             guard let start = calendar.date(byAdding: .minute, value: index, to: dayStart) else { continue }

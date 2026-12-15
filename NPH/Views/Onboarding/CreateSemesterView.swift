@@ -59,6 +59,10 @@ struct EditSemesterView: View {
                 } header: {
                     Text("Dates")
                 } footer: {
+                    if dateRangeConflict {
+                        Text("These dates overlap another semester.")
+                            .foregroundStyle(.red)
+                    }
                     Text("Changing dates reconciles future timetable classes. Name, number, and aggregate minimum do not.")
                 }
 
@@ -121,11 +125,20 @@ struct EditSemesterView: View {
         }
     }
 
+    private var dateRangeConflict: Bool {
+        let candidate = SemesterSelectionCandidate(number: number, startDate: startDate, endDate: endDate)
+        return allSemesters.contains { other in
+            other.persistentModelID != semester.persistentModelID
+                && candidate.overlaps(other.selectionCandidate)
+        }
+    }
+
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
             && instructionEndDate >= startDate
             && endDate >= instructionEndDate
             && !numberConflict
+            && !dateRangeConflict
     }
 
     private var datesChanged: Bool {
