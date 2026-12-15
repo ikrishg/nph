@@ -6,18 +6,25 @@
   <title>Nil Hours Pending — Christite attendance on iPhone</title>
   <meta name="description" content="NPH tracks CHRIST University attendance and claims on your iPhone. See standing against handbook floors, mark classes, and file claims. Private. Free." />
   <link rel="canonical" href="https://nph.krishg.com/" />
-  <meta name="theme-color" content="#101010" />
+  <meta name="theme-color" content="#f4f0e8" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://nph.krishg.com/" />
   <meta property="og:title" content="Nil Hours Pending" />
   <meta property="og:description" content="Attendance and claims for one Christite. Private on iPhone and iCloud." />
-  <meta property="og:image" content="https://nph.krishg.com/images/today.png" />
+  <meta property="og:image" content="https://nph.krishg.com/images/share.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:alt" content="Nil Hours Pending Today screen showing aggregate attendance" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Nil Hours Pending" />
   <meta name="twitter:description" content="Attendance and claims for one Christite. Private on iPhone and iCloud." />
-  <meta name="twitter:image" content="https://nph.krishg.com/images/today.png" />
-  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css" />
+  <meta name="twitter:image" content="https://nph.krishg.com/images/share.png" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="preload" href="fonts/outfit-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/outfit-600.woff2" as="font" type="font/woff2" crossorigin />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -26,6 +33,8 @@
     "alternateName": "NPH",
     "operatingSystem": "iOS 18+",
     "applicationCategory": "EducationalApplication",
+    "applicationSubCategory": "Attendance tracker",
+    "isAccessibleForFree": true,
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -34,9 +43,9 @@
     "description": "Attendance and claims tracker for CHRIST University students. Private on iPhone and iCloud.",
     "url": "https://nph.krishg.com/",
     "screenshot": [
-      "https://nph.krishg.com/images/today.png",
-      "https://nph.krishg.com/images/subjects.png",
-      "https://nph.krishg.com/images/claims.png"
+      "https://nph.krishg.com/images/today.webp",
+      "https://nph.krishg.com/images/subjects.webp",
+      "https://nph.krishg.com/images/claims.webp"
     ],
     "author": {
       "@type": "Person",
@@ -47,54 +56,53 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header wrap">
-    <a class="brand" href="/">
-      <img class="brand-mark" src="/icon.svg" width="32" height="32" alt="" />
+    <a class="brand" href="./" aria-label="NPH home">
+      <img class="brand-mark" src="icon.svg" width="32" height="32" alt="" />
       <span class="brand-name">NPH</span>
     </a>
     <nav class="nav" aria-label="Primary">
-      <a href="/privacy/">Privacy</a>
-      <a href="/support/">Support</a>
+      <a href="privacy/">Privacy</a>
+      <a href="support/">Support</a>
     </nav>
   </header>
 
-  <main>
+  <main id="main" tabindex="-1">
     <section class="hero wrap">
       <h1 class="reveal">Nil Hours Pending</h1>
       <p class="hero-lead reveal reveal-delay">
-        Know your CHRIST University attendance before ESE eligibility gets close.
+        Nil Hours Pending is a CHRIST University attendance tracker. Know your attendance before ESE eligibility gets close.
         Mark hours, file claims, see standing. On your phone. Private.
       </p>
       <div class="cta-row reveal reveal-delay-2">
         <a class="btn btn-primary" href="https://apps.apple.com/app/id6811146182">
           Get on the App Store
         </a>
-        <a class="btn btn-ghost" href="/support/">Support</a>
+        <a class="btn btn-ghost" href="support/">Support</a>
       </div>
       <p class="hero-note reveal reveal-delay-2">
         Free on iPhone. Unofficial. Not affiliated with CHRIST University.
       </p>
     </section>
 
-    <section class="shots wrap" aria-label="App screenshots">
+    <section class="shots wrap">
+      <h2 class="sr-only">Screenshots</h2>
       <figure class="shot">
-        <img src="/images/today.png" width="430" height="932" alt="Today screen with aggregate attendance and today’s classes" loading="eager" />
-        <figcaption>Today</figcaption>
+        <img src="images/today.webp" srcset="images/today-430.webp 430w, images/today-700.webp 700w" sizes="(max-width: 600px) 18rem, (max-width: 900px) 44vw, 22rem" width="430" height="932" alt="Today screen with aggregate attendance and today’s classes" loading="eager" fetchpriority="high" decoding="async" />
       </figure>
       <figure class="shot">
-        <img src="/images/subjects.png" width="430" height="932" alt="Subjects sorted by lowest attendance standing" loading="lazy" />
-        <figcaption>Subjects</figcaption>
+        <img src="images/subjects.webp" srcset="images/subjects-430.webp 430w, images/subjects-700.webp 700w" sizes="(max-width: 600px) 18rem, (max-width: 900px) 44vw, 22rem" width="430" height="932" alt="Subjects sorted by lowest attendance standing" loading="lazy" decoding="async" />
       </figure>
       <figure class="shot">
-        <img src="/images/claims.png" width="430" height="932" alt="Claims list with needs-attention section" loading="lazy" />
-        <figcaption>Claims</figcaption>
+        <img src="images/claims.webp" srcset="images/claims-430.webp 430w, images/claims-700.webp 700w" sizes="(max-width: 600px) 18rem, (max-width: 900px) 44vw, 22rem" width="430" height="932" alt="Claims list with needs-attention section" loading="lazy" decoding="async" />
       </figure>
     </section>
 
     <section class="section wrap">
       <h2>Built around handbook floors</h2>
       <p>
-        Aggregate ESE admission usually needs about 85%. Subject floors often sit at 75%.
+        Aggregate ESE eligibility usually needs about 85%. Subject floors often sit at 75%.
         After a few skips, a notes app or spreadsheet stops answering the real question:
         how many hours you can still miss.
       </p>
@@ -158,9 +166,8 @@
     <div class="wrap">
       <span>© 2026 Krish Gupta</span>
       <span>
-        <a href="/privacy/">Privacy</a>
-        ·
-        <a href="/support/">Support</a>
+        <a href="privacy/">Privacy</a>
+        <a href="support/">Support</a>
         ·
         <a href="mailto:krish@krishg.com">krish@krishg.com</a>
       </span>

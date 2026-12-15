@@ -1,0 +1,46 @@
+name: Deploy site to GitHub Pages
+
+# GitHub Pages cannot serve a private repo on this account, so the deploy job
+# only runs once the repo is public (see wayfinder ticket on the map issue).
+# DNS for nph.krishg.com must point at GitHub Pages before the flip (CNAME
+# record in Cloudflare: nph -> ikrishg.github.io). Until then, do not expect
+# a deployment; the guard below keeps main green instead of failing.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository_visibility == 'public'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble publish root
+        run: |
+          mkdir -p _site
+          cp -R site/. _site/
+          rm -f _site/asc-listing.md _site/vercel.json
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
