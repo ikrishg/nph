@@ -321,8 +321,11 @@ struct ClaimsView: View {
         let needsAttention = groups.filter { group in
             guard group.status == .planned else { return false }
             // A freshly filed claim on an old class is not overdue: anchor on
-            // when it was filed, falling back to the class date only if unfiled.
-            let anchor = group.primary.filedOn ?? group.starts.first ?? .distantFuture
+            // the earliest filing in the group, falling back to the class date
+            // only if nothing in the group was ever filed.
+            let anchor = group.claims.compactMap(\.filedOn).min()
+                ?? group.starts.first
+                ?? .distantFuture
             return anchor < cutoff
         }
 

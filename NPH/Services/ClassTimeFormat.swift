@@ -13,7 +13,9 @@ enum ClassTimeFormat {
 
     /// "09:00"
     static func time(_ date: Date) -> String {
-        date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(locale))
+        // .minute(.twoDigits) is load-bearing: plain .minute() renders
+        // single-digit minutes ("09:5", "00:0") on current OS versions.
+        date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
     }
 
     /// "09:00–10:00"

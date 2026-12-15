@@ -376,9 +376,12 @@ enum TimetablePersistence {
     }
 
     /// IDs of blocks that overlap another block on the same weekday.
-    static func overlappingBlockIDs(_ blocks: [TimetableBlockDraft]) -> Set<UUID> {
+    /// `validOnly` restricts to savable blocks — used by save gating so a
+    /// subject-less placeholder (skipped by replaceSlots) cannot block saving.
+    static func overlappingBlockIDs(_ blocks: [TimetableBlockDraft], validOnly: Bool = false) -> Set<UUID> {
         var overlapping = Set<UUID>()
-        let byDay = Dictionary(grouping: blocks, by: \.weekday)
+        let considered = validOnly ? blocks.filter(\.isValid) : blocks
+        let byDay = Dictionary(grouping: considered, by: \.weekday)
         for dayBlocks in byDay.values {
             let sorted = dayBlocks.sorted { $0.startMinutes < $1.startMinutes }
             for i in sorted.indices {

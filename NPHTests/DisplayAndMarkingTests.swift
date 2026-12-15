@@ -46,9 +46,9 @@ struct DisplayTests {
 
 @MainActor
 struct MarkAllTests {
-    private func makeContext() -> ModelContext {
-        ModelContainerFactory.make(inMemory: true, cloudKit: false).mainContext
-    }
+    private func makeContainer() -> ModelContainer {
+        ModelContainerFactory.make(inMemory: true, cloudKit: false)
+        }
 
     private func makeSubject(in context: ModelContext) -> Subject {
         let calendar = Calendar(identifier: .gregorian)
@@ -91,7 +91,8 @@ struct MarkAllTests {
     }
 
     @Test func markAllMarksUnmarkedRows() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let subject = makeSubject(in: context)
         let first = row(subject: subject, hour: 9, status: .unmarked, in: context)
         let second = row(subject: subject, hour: 10, status: .unmarked, in: context)
@@ -104,7 +105,8 @@ struct MarkAllTests {
     }
 
     @Test func markAllAbsentKeepsClaimPresentRemovesIt() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let subject = makeSubject(in: context)
         let claimed = row(subject: subject, hour: 9, status: .absent, in: context)
         let claim = Claim(type: .medical, classInstance: claimed)

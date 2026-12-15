@@ -127,7 +127,10 @@ enum ClassGenerator {
                     guard let end = calendar.date(byAdding: .minute, value: ClassDuration.minutes, to: start)
                     else { continue }
                     // Include the last calendar day even when `rangeEnd` is start-of-day.
-                    if calendar.startOfDay(for: start) <= endDay {
+                    // Duplicate slots (CloudKit-merged dup rows) must not emit
+                    // duplicate proposals — dedupe here, not just in generate().
+                    if calendar.startOfDay(for: start) <= endDay,
+                       !results.contains(where: { $0.0 == start }) {
                         results.append((start, end))
                     }
                 }

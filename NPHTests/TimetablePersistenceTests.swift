@@ -52,6 +52,15 @@ struct TimetablePersistenceTests {
         #expect(ids.contains(b.id))
     }
 
+    @Test func overlappingBlockIDs_validOnlyIgnoresSubjectlessPlaceholders() {
+        // block() helper leaves subjectID nil (invalid placeholder): detection
+        // sees the overlap, save gating (validOnly) must not.
+        let a = block(weekday: 2, startH: 9, startM: 0, endH: 11, endM: 0)
+        let b = block(weekday: 2, startH: 10, startM: 0, endH: 12, endM: 0)
+        #expect(TimetablePersistence.overlappingBlockIDs([a, b], validOnly: true).isEmpty)
+        #expect(TimetablePersistence.overlappingBlockIDs([a, b]).count == 2)
+    }
+
     @Test func overlappingBlockIDs_ignoresAdjacentBlocks() {
         let a = block(weekday: 2, startH: 9, startM: 0, endH: 10, endM: 0)
         let b = block(weekday: 2, startH: 10, startM: 0, endH: 11, endM: 0)
@@ -134,12 +143,13 @@ struct TimetablePersistenceTests {
 @MainActor
 struct TimetableLoadBlocksTests {
 
-    private func makeContext() -> ModelContext {
-        ModelContainerFactory.make(inMemory: true, cloudKit: false).mainContext
-    }
+    private func makeContainer() -> ModelContainer {
+        ModelContainerFactory.make(inMemory: true, cloudKit: false)
+        }
 
     @Test func loadBlocks_mergesConsecutiveSlots() throws {
-        let context = makeContext()
+        let container = makeContainer() // retained: mainContext alone releases the container
+        let context = container.mainContext
         let semester = Semester(
             name: "Test",
             number: 1,
