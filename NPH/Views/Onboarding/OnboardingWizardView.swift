@@ -467,8 +467,7 @@ struct OnboardingWizardView: View {
         }
 
         ModelContextSave.save(modelContext, operation: "OnboardingWizardView.finish")
-        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-        NotificationScheduler.shared.reschedule(classes: all)
+        NotificationScheduler.shared.reschedule(in: modelContext)
         NotificationScheduler.shared.requestAuthorizationIfNeeded()
         dismiss()
     }

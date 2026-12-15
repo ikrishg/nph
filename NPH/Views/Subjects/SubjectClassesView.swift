@@ -105,8 +105,7 @@ struct SubjectClassesView: View {
             onClaim: { claimTarget = instance },
             onDelete: !ClassDeletion.isDeletable(instance) ? nil : {
                 ClassDeletion.delete([instance], in: modelContext)
-                let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-                NotificationScheduler.shared.reschedule(classes: all)
+                NotificationScheduler.shared.reschedule(in: modelContext)
                 onChanged()
             },
             onChanged: onChanged

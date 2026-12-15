@@ -97,24 +97,16 @@ final class NotificationScheduler: NSObject {
         await center.notificationSettings().authorizationStatus
     }
 
-    /// Cancels all class notifications and schedules the next ≤64 unmarked future classes by end time.
-    func reschedule(classes: [ClassInstance], now: Date = .now) {
-        rescheduleTask?.cancel()
-        let upcoming = classes
-            .filter { $0.origin != .summary && $0.status == .unmarked && $0.end > now }
-            .sorted { $0.end < $1.end }
-            .prefix(maxPending)
-        scheduleNotifications(for: Array(upcoming))
-    }
-
     /// Debounced reschedule: fetches only upcoming unmarked classes from the store.
+    /// A fetch failure leaves existing pending notifications untouched — it must
+    /// never masquerade as "no upcoming classes" and wipe every reminder.
     func reschedule(in context: ModelContext, now: Date = .now) {
         rescheduleTask?.cancel()
         rescheduleTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
             let effectiveNow = Date()
-            let fetched = fetchUpcomingUnmarked(in: context, now: effectiveNow)
+            guard let fetched = fetchUpcomingUnmarked(in: context, now: effectiveNow) else { return }
             scheduleNotifications(for: fetched)
         }
     }
@@ -123,16 +115,21 @@ final class NotificationScheduler: NSObject {
         center.removePendingNotificationRequests(withIdentifiers: [notificationID(for: instance)])
     }
 
-    private func fetchUpcomingUnmarked(in context: ModelContext, now: Date) -> [ClassInstance] {
+    /// Unmarked, non-summary classes ending after `now`, soonest first (≤64).
+    /// Returns nil when the fetch itself fails, so callers can keep prior state.
+    private func fetchUpcomingUnmarked(in context: ModelContext, now: Date) -> [ClassInstance]? {
         let anchor = now
-        var descriptor = FetchDescriptor<ClassInstance>(
+        // Enum cases cannot be expressed in a SwiftData predicate, so the
+        // status/origin filtering happens here in Swift. Fetching every
+        // upcoming class (app-scale data) avoids the old limit-before-filter
+        // starvation where summary/marked rows consumed all 256 slots.
+        let descriptor = FetchDescriptor<ClassInstance>(
             predicate: #Predicate<ClassInstance> { instance in
                 instance.end > anchor
             },
             sortBy: [SortDescriptor(\.end)]
         )
-        descriptor.fetchLimit = 256
-        guard let raw = try? context.fetch(descriptor) else { return [] }
+        guard let raw = try? context.fetch(descriptor) else { return nil }
         return raw
             .filter { $0.status == .unmarked && $0.origin != .summary }
             .prefix(maxPending)
@@ -158,6 +155,7 @@ final class NotificationScheduler: NSObject {
                 "classPersistentID": String(describing: instance.persistentModelID),
                 "classStart": instance.start.timeIntervalSince1970,
                 "subjectCode": instance.subject?.code ?? "",
+                "semesterNumber": instance.subject?.semester?.number ?? -1,
             ]
             if soundFlags.indices.contains(index), soundFlags[index] {
                 content.sound = .default
@@ -223,9 +221,19 @@ enum AttendanceMarking {
             }
         )
         guard let matches = try? context.fetch(descriptor) else { return }
-        guard let instance = matches.first(where: {
-            $0.subject?.code == code || code.isEmpty
+        let semesterNumber = userInfo["semesterNumber"] as? Int ?? -1
+        // Match the exact class this notification was scheduled for: same start,
+        // subject code and semester, and still unmarked. Anything else (already
+        // marked in-app, wrong semester's same-code class) is ignored.
+        guard let instance = matches.first(where: { candidate in
+            candidate.status == .unmarked
+                && (candidate.subject?.code == code || code.isEmpty)
+                && (semesterNumber < 0 || candidate.subject?.semester?.number == semesterNumber)
         }) else { return }
+
+        // Present-over-claim deletes the claim in-app only after confirmation;
+        // a notification action cannot confirm, so refuse it here.
+        if action == NotificationActions.present, instance.claim != nil { return }
 
         let status: AttendanceStatus = action == NotificationActions.present ? .present : .absent
         mark(instance, status: status, in: context)
@@ -260,7 +268,7 @@ enum AttendanceMarking {
             }
         }
         NotificationScheduler.shared.cancel(for: instance)
-        try? context.save()
+        ModelContextSave.save(context, operation: "AttendanceMarking.mark")
         NotificationScheduler.shared.reschedule(in: context)
     }
 }

@@ -96,8 +96,7 @@ struct StandingHoursSheet: View {
                 in: modelContext
             )
         }
-        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-        NotificationScheduler.shared.reschedule(classes: all)
+        NotificationScheduler.shared.reschedule(in: modelContext)
         onDone()
         dismiss()
     }

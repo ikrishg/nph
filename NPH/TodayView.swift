@@ -560,8 +560,7 @@ struct TodayView: View {
     }
 
     private func rescheduleNotifications() {
-        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-        NotificationScheduler.shared.reschedule(classes: all)
+        NotificationScheduler.shared.reschedule(in: modelContext)
     }
 
     private func refresh() {
@@ -662,8 +661,7 @@ struct TodayClassRow: View {
     }
 
     private func rescheduleNotifications() {
-        let all = (try? modelContext.fetch(FetchDescriptor<ClassInstance>())) ?? []
-        NotificationScheduler.shared.reschedule(classes: all)
+        NotificationScheduler.shared.reschedule(in: modelContext)
     }
 }
 
