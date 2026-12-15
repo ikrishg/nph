@@ -1,4 +1,4 @@
-# App Store listing copy (en-US) — NPH 0.3.0
+# App Store listing copy (en-US) — NPH 0.3.1
 
 Humanized, attendance-only. Character limits noted where ASC enforces them.
 
@@ -32,8 +32,8 @@ Privacy: https://nph.krishg.com/privacy/
 ## Keywords (≤100 characters, comma-separated)
 attendance,claims,christ,university,ese,standing,timetable,student,hours,christite
 
-## What's New (0.3.0)
-Mid-semester setup: optional hours present / total, multi-period add class, clearer skip math, and denser BSc CS–style demo data for screenshots. Attendance and claims only.
+## What's New (0.3.1)
+Semester switching across Today, Subjects, and Claims; rebuilt timetable block editor with native time pickers; safer class deletion and regeneration. Attendance and claims only.
 
 ## Support URL
 https://nph.krishg.com/support/

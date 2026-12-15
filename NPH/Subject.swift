@@ -33,7 +33,6 @@ final class Subject {
     var timetableSlots: [TimetableSlot]? = []
 
     var classList: [ClassInstance] { classes ?? [] }
-    var assessmentList: [Assessment] { assessments ?? [] }
     var timetableSlotList: [TimetableSlot] { timetableSlots ?? [] }
 
     init(

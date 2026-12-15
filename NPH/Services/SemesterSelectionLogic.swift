@@ -44,18 +44,6 @@ enum SemesterSelectionLogic {
         })
     }
 
-    static func isSemesterNumberTaken(
-        _ number: Int,
-        among semesters: [SemesterSelectionCandidate],
-        excluding excluded: SemesterSelectionCandidate?
-    ) -> Bool {
-        semesters.contains { candidate in
-            guard candidate.number == number else { return false }
-            if let excluded, candidate == excluded { return false }
-            return true
-        }
-    }
-
     static func nextSemesterNumberDefaults(
         among semesters: [SemesterSelectionCandidate]
     ) -> (number: Int, name: String) {

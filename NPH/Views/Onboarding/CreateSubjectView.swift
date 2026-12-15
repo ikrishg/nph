@@ -84,17 +84,3 @@ struct CreateSubjectView: View {
         showTimetable = true
     }
 }
-
-struct EditableSlot: Identifiable {
-    let id = UUID()
-    var weekday: Int
-    var time: Date
-
-    init(weekday: Int, hour: Int, minute: Int) {
-        self.weekday = weekday
-        var comps = DateComponents()
-        comps.hour = hour
-        comps.minute = minute
-        self.time = Calendar.current.date(from: comps) ?? Date()
-    }
-}

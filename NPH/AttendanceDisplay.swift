@@ -112,16 +112,6 @@ enum ClassDayHours {
         let merged = calendar.date(from: comps) ?? day
         return clampClassStart(merged, calendar: calendar)
     }
-
-    /// How many consecutive 60-minute periods fit from `start` before 18:00.
-    static func maxPeriods(from start: Date, calendar: Calendar = .current) -> Int {
-        let clamped = clampClassStart(start, calendar: calendar)
-        let comps = calendar.dateComponents([.hour, .minute], from: clamped)
-        let startMinutes = (comps.hour ?? earliestHour) * 60 + (comps.minute ?? 0)
-        let dayEndMinutes = latestHour * 60
-        let available = dayEndMinutes - startMinutes
-        return max(1, available / ClassDuration.minutes)
-    }
 }
 
 enum AttendanceBigMode {

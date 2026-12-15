@@ -24,7 +24,7 @@ Christite Handbook–faithful personal attendance tracker (ESE ~85% aggregate co
 
 ## Operating Context
 
-- First run: onboarding wizard — semester → all subjects → Mon–Sat shared timetable grid → generate `ClassInstance` rows.
+- First run: onboarding wizard — semester → all subjects → Mon–Sat timetable (per-weekday blocks on a 15-minute grid) → generate `ClassInstance` rows.
 - Daily: Today (day navigation for backfill), Subjects, Claims.
 - Holidays / exam weeks: semester blackout ranges; “No classes today” for a single day.
 - Private iCloud sync when signed in; offline-capable local store.
@@ -48,8 +48,7 @@ Christite Handbook–faithful personal attendance tracker (ESE ~85% aggregate co
 **Open**
 
 - Sunday timetable columns (deferred).
-- SchemaMigrationPlan before long-lived production data.
-- Whether blackouts should suppress notifications (likely yes; not locked).
+- Whether blackouts should suppress notifications (likely yes; not locked). `NotificationScheduler` currently has no blackout awareness; manual/marked classes on a blacked-out day still notify.
 
 ## Brand Commitments
 
