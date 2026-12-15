@@ -545,9 +545,11 @@ struct AttendanceEngineTests {
     }
 
     @Test func eseEligibilityAttendWhenBelowMinimum() {
+        // 70/100 conducted = 70% standing; 100 future hours remain, and
+        // attending all 100 reaches exactly 85% ((70+100)/(100+100)).
         let subjects = [
             AttendanceSubjectInput(
-                expectedHours: 100,
+                expectedHours: 200,
                 minPercentWithClaims: 75,
                 classes: classes(present: 70, absentWithoutClaim: 30)
             ),
