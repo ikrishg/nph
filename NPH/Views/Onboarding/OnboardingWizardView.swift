@@ -553,7 +553,7 @@ private struct WizardAddSubjectSheet: View {
         let subject = Subject(
             name: trimmed,
             code: trimmed,
-            credits: 0,
+            credits: draft.credits,
             gradingType: .notGraded,
             countsTowardCGPA: false,
             minPercentWithClaims: draft.minWithClaims,
