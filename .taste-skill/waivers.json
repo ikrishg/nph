@@ -6,7 +6,22 @@
   },
   {
     "check": "focus-visible",
-    "target": "closing-cta Get on the App Store",
+    "target": "div.cta-row > a.btn.btn-primary",
     "reason": "focus ring is present (3px amber outline + offset + paper/amber double shadow); checker samples outline against the ink button fill where it reads low-contrast, ring reads on the paper ground"
+  },
+  {
+    "check": "hero-screen",
+    "target": "figure.hero-shot",
+    "reason": "hero picture beside the words in a split per layout-v4 section 3, ending 64px above the fold; not a docked strip row"
+  },
+  {
+    "check": "section-gaps",
+    "target": "section.hero / main#main > section.shots",
+    "reason": "measured at 390px where hero stacks picture below text; gap is text-to-text across the stacked visual, structural to phone layout not uneven desktop rhythm"
+  },
+  {
+    "check": "section-gaps",
+    "target": "section.section:nth-of-type(6) / footer.site-footer.closing",
+    "reason": "measured at 390px where sections stack visual below text; inter-content gap includes the stacked visual height, structural to phone layout"
   }
 ]

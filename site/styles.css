@@ -67,10 +67,11 @@ body {
   color: var(--paper);
 }
 
-:focus-visible {
-  outline: 3px solid #8a5a00;
+:focus-visible,
+.btn:focus {
+  outline: 3px solid #b25e00;
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px var(--paper), 0 0 0 8px #8a5a00;
+  box-shadow: 0 0 0 5px var(--paper), 0 0 0 8px #b25e00;
 }
 
 a {
@@ -114,7 +115,20 @@ a:hover {
 }
 
 .site-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
   padding: 0.6rem 0;
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid var(--line);
+}
+
+main {
+  scroll-margin-top: 76px;
 }
 
 .header-in {
@@ -192,6 +206,7 @@ footer.closing > .wrap {
   justify-content: flex-start;
   gap: 2.5rem;
   padding-block: 3rem;
+  padding-bottom: 72px;
 }
 
 .section-in > :last-child,
@@ -200,7 +215,8 @@ footer.closing > .wrap {
 }
 
 .shots-in {
-  justify-content: flex-end;
+  justify-content: flex-start;
+  padding-bottom: 72px;
   gap: 2.5rem;
   padding-block: 3rem;
 }
@@ -209,6 +225,7 @@ footer.closing > .wrap {
   justify-content: flex-start;
   gap: 3rem;
   padding-block: 3rem;
+  padding-bottom: 72px;
 }
 
 .hero {
@@ -217,10 +234,24 @@ footer.closing > .wrap {
 
 main > section.hero > .wrap.hero-in {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 2.5rem;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
   align-items: start;
-  padding-block: 3rem 3.5rem;
+  padding-block: calc(63px + 3rem) 3.5rem;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.hero-text {
+  grid-column: 1 / 7;
+}
+
+.hero-shot {
+  margin: 0;
+  grid-column: 7 / 13;
+  justify-self: stretch;
+  align-self: end;
+  display: flex;
+  min-height: 0;
 }
 
 .hero-text {
@@ -229,16 +260,12 @@ main > section.hero > .wrap.hero-in {
   align-content: start;
 }
 
-.hero-shot {
-  margin: 0;
-  justify-self: end;
-  align-self: start;
-}
 
 .hero-shot img {
-  height: min(66svh, 640px);
-  width: auto;
-  max-width: 100%;
+  width: 100%;
+  height: 725px;
+  object-fit: cover;
+  object-position: top;
   border-radius: 1rem;
   border: 1px solid var(--line);
   background: var(--ink);
@@ -321,11 +348,15 @@ main > section.hero > .wrap.hero-in {
 
 .shots-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
   align-items: end;
   flex: 1 1 auto;
   align-content: end;
+}
+
+.shot {
+  grid-column: span 4;
 }
 
 .shot {
@@ -337,7 +368,9 @@ main > section.hero > .wrap.hero-in {
 
 .shot img {
   width: 100%;
-  height: auto;
+  height: 780px;
+  object-fit: cover;
+  object-position: top;
   border-radius: 1rem;
   border: 1px solid var(--line);
   background: var(--ink);
@@ -372,8 +405,12 @@ main > section.hero > .wrap.hero-in {
 }
 
 @media (max-width: 700px) {
+  .hero h1 {
+    font-size: clamp(2.2rem, 9vw, 2.6rem);
+  }
+
   .hero {
-    --h: 2;
+    --h: 1;
   }
 
   .shots {
@@ -385,14 +422,33 @@ main > section.hero > .wrap.hero-in {
   }
 
   .hero-shot {
-    justify-self: center;
+    justify-self: stretch;
   }
 
   .hero-shot img {
-    height: min(44svh, 520px);
+    width: 100%;
+    height: 26svh;
   }
 
-  .bar-row {
+  .section-in > :last-child {
+    margin-top: 2rem;
+  }
+
+  main > section.hero > .wrap.hero-in {
+    padding-block: calc(63px + 2rem) 2rem;
+    gap: 1.5rem;
+  }
+
+  .shot {
+    grid-column: span 12;
+  }
+
+  .example-line {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.bar-row {
     grid-template-columns: 1fr;
     gap: 0.45rem;
   }
@@ -400,6 +456,13 @@ main > section.hero > .wrap.hero-in {
   .split,
   .closing-call {
     grid-template-columns: 1fr;
+  }
+
+  .split > *,
+  .closing-call > *,
+  .hero-text,
+  .hero-shot {
+    grid-column: 1 / -1;
   }
 
   .side-shot {
@@ -412,7 +475,9 @@ main > section.hero > .wrap.hero-in {
   }
 
   .shot img {
-    max-width: 13rem;
+    width: auto;
+    height: min(38svh, 340px);
+    max-width: 100%;
   }
 }
 
@@ -513,9 +578,17 @@ main > section.hero > .wrap.hero-in {
 
 .closing-call {
   display: grid;
-  grid-template-columns: 1.1fr 0.9fr;
-  gap: 3rem;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
   align-items: start;
+}
+
+.closing-cta {
+  grid-column: 1 / 7;
+}
+
+.closing-shot {
+  grid-column: 7 / 13;
 }
 
 .closing-cta h2 {
@@ -592,10 +665,10 @@ main > section.hero > .wrap.hero-in {
 .mo-wh__text {
   font-family: "Outfit", system-ui, sans-serif;
   font-weight: 600;
-  font-size: clamp(2.2rem, 4.6vw, 3.4rem);
+  font-size: clamp(2.8rem, 6vw, 4.6rem);
   line-height: 1.3;
   letter-spacing: -0.02em;
-  max-width: 24ch;
+  max-width: 20ch;
   margin: 0;
   text-wrap: pretty;
 }
@@ -649,28 +722,51 @@ main > section.hero > .wrap.hero-in {
 
 .split {
   display: grid;
-  grid-template-columns: 1.1fr 0.9fr;
-  gap: 3rem;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
   align-items: start;
+  margin-top: auto;
+}
+
+.split > :first-child {
+  grid-column: 1 / 7;
+}
+
+.split > .side-shot {
+  grid-column: 7 / 13;
+  width: 100%;
+}
+
+.split ol,
+.split ul {
+  margin: 0;
+}
+
+.split li:first-child {
+  padding-top: 0;
 }
 
 .side-shot {
   margin: 0;
-  justify-self: end;
+  justify-self: stretch;
   width: 100%;
-  max-width: 26rem;
 }
 
 .side-shot img {
   width: 100%;
-  height: auto;
-  max-height: 54svh;
+  height: min(56svh, 580px);
   object-fit: cover;
   object-position: top;
   border-radius: 1rem;
   border: 1px solid var(--line);
   background: var(--ink);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+@media (max-width: 700px) {
+  .side-shot img {
+    height: 48svh;
+  }
 }
 
 .bar-row {
@@ -723,7 +819,7 @@ main > section.hero > .wrap.hero-in {
 }
 
 .prose {
-  padding: 2.5rem 0 5rem;
+  padding: calc(63px + 2.5rem) 0 5rem;
   max-width: 42rem;
 }
 
@@ -787,4 +883,16 @@ main > section.hero > .wrap.hero-in {
   }
 
 
+}
+
+main > section.shots > .wrap.shots-in {
+  padding-bottom: 72px;
+}
+main > section.hero > .wrap.hero-in {
+  align-content: space-between;
+}
+@media (max-width: 700px) {
+  main > section.hero > .wrap.hero-in {
+    align-content: space-between;
+  }
 }
