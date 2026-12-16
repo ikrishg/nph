@@ -3,7 +3,7 @@
 Humanized, attendance-only. Character limits noted where ASC enforces them.
 
 ## App name
-Nil Hours Pending
+Nil Pending Hours
 
 ## Subtitle (≤30 characters)
 Christite attendance tracker
@@ -16,7 +16,7 @@ Alternatives:
 CHRIST attendance standing between hours. Mark classes, file claims, see credited / submitted / planned against handbook floors. Private on iPhone + iCloud.
 
 ## Description
-Nil Hours Pending (NPH) is a personal attendance and claims tracker for CHRIST (Deemed to be University) students.
+Nil Pending Hours (NPH) is a personal attendance and claims tracker for CHRIST (Deemed to be University) students.
 
 Open Today for a large aggregate %, the day heading, and that day’s classes. Jump to past dates when you need to catch up. Subjects sort by lowest standing first, with expected hours and the hours fraction beside the percentage. Claims sit in one newest-first list, with a Needs attention section for planned claims older than five days.
 
@@ -45,7 +45,7 @@ https://ikrishg.github.io/nph/
 https://ikrishg.github.io/nph/privacy/
 
 ## Review notes
-Single-student personal utility. No login. Demo data seeds when launched with -screenshots; production uses the user’s own semester. Contact: krish@krishg.com
+Single-student personal utility. No login. Demo data seeds when launched with -screenshots; production uses the user’s own semester. Contact: i@krishg.com
 
 ## Ad / search angles (grounded in product, no fabricated proof)
 1. Pain: spreadsheet can’t answer “how many hours can I still miss?”

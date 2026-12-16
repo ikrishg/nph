@@ -1,4 +1,4 @@
-# Privacy Policy — Nil Hours Pending
+# Privacy Policy — Nil Pending Hours
 
 Canonical published version: [https://ikrishg.github.io/nph/privacy](https://ikrishg.github.io/nph/privacy)
 (source of truth: `site/privacy/index.html` — edit there, not here).
