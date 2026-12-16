@@ -107,7 +107,7 @@ struct AttendanceStatusControl: View {
         switch claim.type {
         case .extracurricular: typeName = "Extracurricular"
         case .medical: typeName = "Medical"
-        case .cpcg: typeName = "CPCG"
+        case .cpcg: typeName = "Placement"
         }
         return ", \(typeName) claim, \(claim.status.rawValue)"
     }
@@ -173,7 +173,7 @@ struct AttendanceStatusControl: View {
         switch claim.type {
         case .extracurricular: return "Extracurricular"
         case .medical: return "Medical"
-        case .cpcg: return "CPCG"
+        case .cpcg: return "Placement"
         }
     }
 }

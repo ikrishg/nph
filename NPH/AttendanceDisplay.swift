@@ -62,7 +62,7 @@ enum AttendanceStandingColor {
     static let adaptiveOrangeText: Color = adaptive(light: UIColor(red: 0x9A / 255.0, green: 0x54 / 255.0, blue: 0x00 / 255.0, alpha: 1), darkSystem: .systemOrange)
     static let adaptiveRedText: Color = adaptive(light: UIColor(red: 0xC8 / 255.0, green: 0x1E / 255.0, blue: 0x1E / 255.0, alpha: 1), darkSystem: .systemRed)
     static let adaptiveBlueText: Color = adaptive(light: UIColor(red: 0x00, green: 0x50 / 255.0, blue: 0xE0 / 255.0, alpha: 1), darkSystem: .systemBlue)
-    static let adaptiveCPCGText: Color = adaptive(
+    static let adaptivePlacementText: Color = adaptive(
         light: UIColor(red: 0.80, green: 0.02, blue: 0.42, alpha: 1),
         dark: UIColor(red: 0xFF / 255.0, green: 0x6F / 255.0, blue: 0xA5 / 255.0, alpha: 1)
     )
@@ -124,7 +124,7 @@ enum ClaimDisplayColor {
         switch claim.type {
         case .extracurricular: return plannedTextAmber
         case .medical: return AttendanceStandingColor.adaptiveBlueText
-        case .cpcg: return AttendanceStandingColor.adaptiveCPCGText
+        case .cpcg: return AttendanceStandingColor.adaptivePlacementText
         }
     }
 }

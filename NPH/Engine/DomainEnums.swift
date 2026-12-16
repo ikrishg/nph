@@ -48,7 +48,7 @@ enum ClaimType: String, Codable, CaseIterable, Sendable {
         switch self {
         case .extracurricular: return "Extracurricular"
         case .medical: return "Medical"
-        case .cpcg: return "CPCG"
+        case .cpcg: return "Placement"
         }
     }
 }

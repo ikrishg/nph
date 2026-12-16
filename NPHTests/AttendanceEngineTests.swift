@@ -152,8 +152,8 @@ struct AttendanceEngineTests {
     }
 
     @Test func medicalWithMixedClaimsAt76() {
-        // 76% base with three medicals and one CPCG credited
-        // 76 present + 24 absent = 100; among absences: 1 CPCG + 3 medical + 20 plain
+        // 76% base with three medicals and one placement credited
+        // 76 present + 24 absent = 100; among absences: 1 placement + 3 medical + 20 plain
         let subject = AttendanceSubjectInput(
             expectedHours: 100,
             minPercentWithClaims: 75,
@@ -252,7 +252,7 @@ struct AttendanceEngineTests {
     }
 
     @Test func aggregateReferenceIncludesCoCurricularCredited() {
-        // Present 70 + CPCG credited 10 = 80% aggregate reference (in band);
+        // Present 70 + placement credited 10 = 80% aggregate reference (in band);
         // without co-curricular the reference would be 70% (below floor).
         let subject = AttendanceSubjectInput(
             expectedHours: 100,
