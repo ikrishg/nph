@@ -7,6 +7,7 @@ import SwiftUI
 
 struct SubjectFormDraft: Equatable {
     var code = ""
+    var credits: Int = 2
     var expectedHoursText = "60"
     var minWithClaims: Double = 75
     var hasWithoutClaims = false
@@ -69,6 +70,7 @@ struct SubjectFormFields: View {
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
             }
+            Stepper("Credits: \(draft.credits)", value: $draft.credits, in: 0...12)
         } header: {
             Text("Subject")
         } footer: {
