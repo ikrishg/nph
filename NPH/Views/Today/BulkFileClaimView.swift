@@ -111,6 +111,7 @@ struct BulkFileClaimView: View {
         }
         do {
             try modelContext.save()
+            AnalyticsEvents.claimFiled(type: type, status: status)
             onDone()
             dismiss()
         } catch {

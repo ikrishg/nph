@@ -211,6 +211,7 @@ struct FileClaimView: View {
         do {
             try modelContext.save()
             saveFailed = false
+            AnalyticsEvents.claimFiled(type: type, status: status)
             dismiss()
         } catch {
             saveFailed = true
