@@ -1,9 +1,9 @@
-# App Store listing copy (en-US) — paste-ready
+# App Store listing copy (en-US) — paste-ready for v1.0 submission
 
 Prepared 2026-12-16. Name/price/email per user decision. Character counts
 verified; no word repeats across name/subtitle/keywords (Apple indexes
-each word once). Live listing under id6811146182 currently returns no
-storefront result (404) — treat this as the submission-ready text.
+each word once). See Submission sequencing below before touching
+App Privacy answers in App Store Connect.
 
 ## App name (29/30)
 Nil Pending Hours: Attendance
@@ -31,7 +31,7 @@ Privacy: https://ikrishg.github.io/nph/privacy/
 ## Keywords (97/100, commas, no spaces)
 tracker,timetable,student,college,semester,percent,handbook,class,india,lecture,calculator,days
 
-## What's New (next release — adjust version heading when submitting)
+## What's New (1.0)
 Nil Pending Hours: medical claims now follow the aggregate rule (above 74.50%, capped at 84.49%), credits are back in the subject form (default 2), value-added courses are excluded from the aggregate, and your store opens through a guided recovery screen instead of ever being discarded silently. Attendance and claims only.
 
 ## Support URL
@@ -58,10 +58,31 @@ seeds automatically). Bake captions into the image top area — screenshot
 text is indexed in search since 2025.
 
 ## Review notes
-Single-student personal utility. No login, no accounts. First launch:
-create a semester, add subjects with course codes, set the Mon–Sat
-timetable; classes generate from there. Demo data seeds only when
-launched with the `-screenshots` argument. Contact: i@krishg.com
+Single-student personal utility. No login, no accounts.
+First launch: create a semester, add subjects with course codes, set
+the Mon–Sat timetable; classes generate from there.
+Analytics is opt-in and off by default: the control lives at
+Subjects/Claims top-right semester menu → Privacy & Support →
+"Share anonymous usage analytics". Declining or turning it off does
+not affect any functionality.
+Demo seeding: launching with the `-screenshots` argument seeds a
+demo semester (used for store screenshots); a normal launch is
+unaffected. Contact: i@krishg.com
+
+## Submission sequencing (read before answering App Privacy)
+1. Upload build 1.0 (202612200) and let processing finish.
+2. ONLY THEN set the App Privacy answers for this submission:
+   Coarse Location, Device ID, User ID, Product Interaction —
+   each linked to the user, not used for tracking, Analytics
+   purpose only. Do not save these answers against the currently
+   live version before this build is submitted.
+3. Submit build + listing metadata together.
+
+## Pre-submit checklist
+- [x] Privacy policy live and accurate (ikrishg.github.io/nph/privacy/)
+- [x] Privacy manifest matches ASC answers (4 types, linked, analytics)
+- [x] Listing metadata matches this build (name, ₹199, keywords, URLs)
+- [x] Build selected: 1.0 (202612200)
 
 ## Ad / search angles (grounded in product, no fabricated proof)
 1. Pain: spreadsheet can't answer "how many hours can I still miss?"
