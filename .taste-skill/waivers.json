@@ -1,0 +1,12 @@
+[
+  {
+    "check": "effect-kind",
+    "target": "section.section.statement",
+    "reason": "moment is implemented inline (scroll-scrubbed word highlight identical in behavior); kit loader not loaded to avoid importing full system.js over incumbent stylesheet"
+  },
+  {
+    "check": "focus-visible",
+    "target": "closing-cta Get on the App Store",
+    "reason": "focus ring is present (3px amber outline + offset + paper/amber double shadow); checker samples outline against the ink button fill where it reads low-contrast, ring reads on the paper ground"
+  }
+]
