@@ -8,6 +8,7 @@ import SwiftData
 
 enum SemesterSelection {
     static let storageKey = "selectedSemesterNumber"
+    static let storageUUIDKey = "selectedSemesterUUID"
 
     private static func candidates(from semesters: [Semester]) -> [SemesterSelectionCandidate] {
         semesters.map { $0.selectionCandidate }
@@ -44,13 +45,22 @@ enum SemesterSelection {
     static func resolveStored(
         from semesters: [Semester],
         storedNumber: Int,
+        storedUUIDString: String = "",
         now: Date = .now
     ) -> Semester? {
+        let candidates = candidates(from: semesters)
         let preferred = SemesterSelectionLogic.preferredNumber(
             fromStored: storedNumber,
-            among: candidates(from: semesters)
+            among: candidates
         )
-        return resolve(from: semesters, now: now, preferredNumber: preferred)
+        let resolved = SemesterSelectionLogic.resolve(
+            from: candidates,
+            now: now,
+            preferredNumber: preferred,
+            preferredUUID: UUID(uuidString: storedUUIDString)
+        )
+        guard let resolved else { return nil }
+        return semester(matching: resolved, in: semesters, now: now)
     }
 
     /// Updates stored number when the selection is missing or stale; returns the active semester.
@@ -67,6 +77,25 @@ enum SemesterSelection {
         if storedNumber != reconciled {
             storedNumber = reconciled
         }
+        guard let resolvedCandidate else { return nil }
+        return semester(matching: resolvedCandidate, in: semesters, now: now)
+    }
+
+    /// UUID-aware sync: writes back both number and UUID for the resolved semester.
+    static func syncStoredSelection(
+        storedNumber: inout Int,
+        storedUUIDString: inout String,
+        semesters: [Semester],
+        now: Date = .now
+    ) -> Semester? {
+        let (resolvedCandidate, number, uuid) = SemesterSelectionLogic.reconcileStoredSelection(
+            storedNumber: storedNumber,
+            storedUUID: UUID(uuidString: storedUUIDString),
+            semesters: candidates(from: semesters),
+            now: now
+        )
+        storedNumber = number
+        storedUUIDString = uuid?.uuidString ?? ""
         guard let resolvedCandidate else { return nil }
         return semester(matching: resolvedCandidate, in: semesters, now: now)
     }
@@ -89,6 +118,6 @@ enum SemesterSelection {
 
 extension Semester {
     var selectionCandidate: SemesterSelectionCandidate {
-        SemesterSelectionCandidate(number: number, startDate: startDate, endDate: endDate)
+        SemesterSelectionCandidate(number: number, startDate: startDate, endDate: endDate, uuid: uuid)
     }
 }

@@ -10,6 +10,7 @@ import SwiftUI
 struct SemesterSwitcherMenu: View {
     let semesters: [Semester]
     @Binding var selectedSemesterNumber: Int
+    @Binding var selectedSemesterUUID: String
     var onSelected: () -> Void = {}
     var onNewSemester: (() -> Void)?
     var onEditSemester: (() -> Void)?
@@ -18,7 +19,8 @@ struct SemesterSwitcherMenu: View {
     private var selectedSemester: Semester? {
         SemesterSelection.resolveStored(
             from: semesters,
-            storedNumber: selectedSemesterNumber
+            storedNumber: selectedSemesterNumber,
+            storedUUIDString: selectedSemesterUUID
         )
     }
 
@@ -27,6 +29,7 @@ struct SemesterSwitcherMenu: View {
             ForEach(semesters, id: \.persistentModelID) { semester in
                 Button {
                     selectedSemesterNumber = semester.number
+                    selectedSemesterUUID = semester.uuid.uuidString
                     onSelected()
                 } label: {
                     if semester.number == selectedSemester?.number {

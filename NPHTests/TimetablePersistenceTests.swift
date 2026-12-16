@@ -161,8 +161,6 @@ struct TimetableLoadBlocksTests {
             name: "MAT",
             code: "MAT",
             credits: 2,
-            gradingType: .notGraded,
-            countsTowardCGPA: false,
             minPercentWithClaims: 75,
             expectedHours: 60,
             semester: semester

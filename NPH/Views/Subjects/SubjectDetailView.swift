@@ -207,6 +207,7 @@ struct EditSubjectView: View {
     private func load() {
         draft.code = subject.displayCode
         draft.credits = subject.credits
+        draft.isValueAdded = subject.isValueAdded
         draft.expectedHoursText = "\(subject.expectedHours)"
         draft.minWithClaims = subject.minPercentWithClaims
         draft.hasWithoutClaims = subject.minPercentWithoutClaims != nil
@@ -226,6 +227,7 @@ struct EditSubjectView: View {
         subject.code = trimmed
         subject.name = trimmed
         subject.credits = draft.credits
+        subject.isValueAdded = draft.isValueAdded
         subject.minPercentWithClaims = draft.minWithClaims
         subject.minPercentWithoutClaims = draft.hasWithoutClaims ? draft.minWithoutClaims : nil
         subject.expectedHours = draft.expectedHours

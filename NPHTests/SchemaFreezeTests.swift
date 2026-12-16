@@ -10,10 +10,11 @@ import Testing
 
 @MainActor
 struct SchemaFreezeTests {
-    /// A store written with the frozen V1 snapshot schema must reopen with the
-    /// live schema + migration plan, data intact. If a future live-model edit
-    /// drifts from the snapshot, this fails instead of the app wiping a store.
-    @Test func v1StoreOpensWithLiveSchemaAndPlan() throws {
+    /// A store written with the frozen V1 snapshot schema must migrate to the
+    /// live (V2) schema via the migration plan, user data intact. If a future
+    /// live-model edit drifts from the V2 snapshot without a new migration,
+    /// this fails instead of the app wiping a store.
+    @Test func v1StoreMigratesToLiveSchemaWithDataIntact() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("NPHSchemaFreezeTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -62,5 +63,7 @@ struct SchemaFreezeTests {
         #expect(classes.count == 1)
         #expect(classes.first?.status == .present)
         #expect(classes.first?.claim?.status == .credited)
+        // V2 additions backfilled by lightweight migration.
+        #expect(semesters.first?.subjectList.first?.isValueAdded == false)
     }
 }

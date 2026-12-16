@@ -48,17 +48,22 @@ struct AttendanceSubjectInput: Equatable, Sendable {
     var expectedHours: Int
     var minPercentWithClaims: Double
     var minPercentWithoutClaims: Double?
+    /// Value-added courses are ignored by the aggregate (department rule);
+    /// their own standing still computes, against the non-value-added aggregate.
+    var isValueAdded: Bool = false
     var classes: [AttendanceClassInput]
 
     init(
         expectedHours: Int,
         minPercentWithClaims: Double,
         minPercentWithoutClaims: Double? = nil,
+        isValueAdded: Bool = false,
         classes: [AttendanceClassInput]
     ) {
         self.expectedHours = expectedHours
         self.minPercentWithClaims = minPercentWithClaims
         self.minPercentWithoutClaims = minPercentWithoutClaims
+        self.isValueAdded = isValueAdded
         self.classes = classes
     }
 }
@@ -430,7 +435,14 @@ enum AttendanceEngine {
             return buildAggregate(from: results, subjects: subjects, aggregateMinPercent: aggregateMinPercent)
 
         case .aggregate:
-            let pass1 = subjects.map {
+            // Value-added subjects are excluded from the aggregate entirely;
+            // their results are computed afterwards (against the included
+            // aggregate for the medical band) and re-inserted at their
+            // original positions so subjectResults stays aligned with inputs.
+            let includedIndices = subjects.indices.filter { !subjects[$0].isValueAdded }
+            let included = includedIndices.map { subjects[$0] }
+
+            let pass1 = included.map {
                 computeSubject(
                     $0,
                     aggregateMinPercent: aggregateMinPercent,
@@ -441,12 +453,12 @@ enum AttendanceEngine {
             }
             let preliminary = buildAggregate(
                 from: pass1,
-                subjects: subjects,
+                subjects: included,
                 aggregateMinPercent: aggregateMinPercent
             )
             let aggregateFraction = preliminary.attendance
 
-            var pass2 = subjects.map {
+            var pass2 = included.map {
                 computeSubject(
                     $0,
                     aggregateMinPercent: aggregateMinPercent,
@@ -456,7 +468,28 @@ enum AttendanceEngine {
                 )
             }
             pass2 = cappedMedicalResults(pass2)
-            return buildAggregate(from: pass2, subjects: subjects, aggregateMinPercent: aggregateMinPercent)
+            var aggregate = buildAggregate(from: pass2, subjects: included, aggregateMinPercent: aggregateMinPercent)
+
+            if included.count != subjects.count {
+                var includedResults = pass2
+                var fullResults: [SubjectAttendanceResult] = []
+                fullResults.reserveCapacity(subjects.count)
+                for (index, subject) in subjects.enumerated() {
+                    if subject.isValueAdded {
+                        fullResults.append(computeSubject(
+                            subject,
+                            aggregateMinPercent: aggregateMinPercent,
+                            aggregateAttendance: aggregate.attendance,
+                            now: now,
+                            medicalScope: .aggregate
+                        ))
+                    } else if !includedResults.isEmpty {
+                        fullResults.append(includedResults.removeFirst())
+                    }
+                }
+                aggregate.subjectResults = fullResults
+            }
+            return aggregate
         }
     }
 

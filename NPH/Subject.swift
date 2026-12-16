@@ -11,23 +11,19 @@ final class Subject {
     var name: String = ""
     var code: String = ""
     var credits: Int = 0
-    var gradingType: GradingType = GradingType.graded
-    var countsTowardCGPA: Bool = true
+    /// Value-added courses are ignored by the aggregate (department rule).
+    var isValueAdded: Bool = false
     var minPercentWithClaims: Double = 75
     var minPercentWithoutClaims: Double?
     var expectedHours: Int = 0
     var firstClassDate: Date?
     var lastClassDate: Date?
-    var officialFinalGrade: Double?
 
     var semester: Semester?
 
     /// CloudKit requires every relationship to be optional (including to-many).
     @Relationship(deleteRule: .cascade, inverse: \ClassInstance.subject)
     var classes: [ClassInstance]? = []
-
-    @Relationship(deleteRule: .cascade, inverse: \Assessment.subject)
-    var assessments: [Assessment]? = []
 
     @Relationship(deleteRule: .nullify, inverse: \TimetableSlot.subject)
     var timetableSlots: [TimetableSlot]? = []
@@ -39,8 +35,7 @@ final class Subject {
         name: String,
         code: String,
         credits: Int,
-        gradingType: GradingType = .graded,
-        countsTowardCGPA: Bool = true,
+        isValueAdded: Bool = false,
         minPercentWithClaims: Double = 75,
         minPercentWithoutClaims: Double? = nil,
         expectedHours: Int,
@@ -51,8 +46,7 @@ final class Subject {
         self.name = name
         self.code = code
         self.credits = credits
-        self.gradingType = gradingType
-        self.countsTowardCGPA = countsTowardCGPA
+        self.isValueAdded = isValueAdded
         self.minPercentWithClaims = minPercentWithClaims
         self.minPercentWithoutClaims = minPercentWithoutClaims
         self.expectedHours = expectedHours
@@ -60,7 +54,6 @@ final class Subject {
         self.lastClassDate = lastClassDate
         self.semester = semester
         self.classes = []
-        self.assessments = []
         self.timetableSlots = []
     }
 }

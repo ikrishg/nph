@@ -33,6 +33,7 @@ struct ClaimsView: View {
     @Query private var allClaims: [Claim]
 
     @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
+    @AppStorage(SemesterSelection.storageUUIDKey) private var selectedSemesterUUID = ""
     @State private var filter: ClaimStatus? = nil
     @State private var showCreateSemester = false
     @State private var attention: [ClaimGroup] = []
@@ -44,11 +45,11 @@ struct ClaimsView: View {
     private let attentionDays = 5
 
     private var selectedSemester: Semester? {
-        SemesterSelection.resolveStored(from: semesters, storedNumber: selectedSemesterNumber)
+        SemesterSelection.resolveStored(from: semesters, storedNumber: selectedSemesterNumber, storedUUIDString: selectedSemesterUUID)
     }
 
     private func syncSemesterSelection() {
-        _ = SemesterSelection.syncStoredNumber(&selectedSemesterNumber, semesters: semesters)
+        _ = SemesterSelection.syncStoredSelection(storedNumber: &selectedSemesterNumber, storedUUIDString: &selectedSemesterUUID, semesters: semesters)
     }
 
     private var semesterClaims: [Claim] {
@@ -89,6 +90,7 @@ struct ClaimsView: View {
                         SemesterSwitcherMenu(
                             semesters: semesters,
                             selectedSemesterNumber: $selectedSemesterNumber,
+                            selectedSemesterUUID: $selectedSemesterUUID,
                             onSelected: { refresh() },
                             onNewSemester: { showCreateSemester = true }
                         )

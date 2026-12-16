@@ -15,8 +15,15 @@ import OSLog
 // and add a `MigrationStage` from V1.
 
 enum NPHMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [NPHSchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
+    static var schemas: [any VersionedSchema.Type] { [NPHSchemaV1.self, NPHSchemaV2.self] }
+    static var stages: [MigrationStage] {
+        [
+            .lightweight(
+                fromVersion: NPHSchemaV1.self,
+                toVersion: NPHSchemaV2.self
+            )
+        ]
+    }
 }
 
 /// Whether the on-disk store opened successfully. When recovery is required,
@@ -28,22 +35,18 @@ enum StoreOpenState: Equatable {
 }
 
 enum ModelContainerFactory {
-    /// Live schema: built from the CURRENT model types. The migration plan's
-    /// V1 snapshot exists only for opening/migrating older stores — building
-    /// the container schema from snapshot types while app code inserts live
-    /// types would rely on cross-type entity aliasing. (When NPHSchemaV2
-    /// lands, this schema becomes the V2 live models at version 2.0.0.)
+    /// Live schema: built from the CURRENT (V2) model types. The migration
+    /// plan's snapshots exist only for opening/migrating older stores.
     static let schema = Schema(
         [
             Semester.self,
             Subject.self,
             ClassInstance.self,
             Claim.self,
-            Assessment.self,
             TimetableSlot.self,
             Blackout.self,
         ],
-        version: NPHSchemaV1.versionIdentifier
+        version: NPHSchemaV2.versionIdentifier
     )
 
     /// Opens with the migration plan first. If the on-disk store predates versioning and its hash does not

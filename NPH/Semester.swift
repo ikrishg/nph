@@ -8,6 +8,9 @@ import SwiftData
 
 @Model
 final class Semester {
+    /// Stable selection identity (SchemaV2): AppStorage selection survives
+    /// number edits and CloudKit duplicate numbers.
+    var uuid: UUID = UUID()
     var name: String = ""
     var number: Int = 0
     var startDate: Date = Date.distantPast
@@ -15,9 +18,6 @@ final class Semester {
     var endDate: Date = Date.distantFuture
     /// Last day that still has classes. Generation uses this when set; otherwise `endDate`.
     var instructionEndDate: Date?
-    var status: SemesterStatus = SemesterStatus.active
-    var officialSGPA: Double?
-    var officialCreditsEarned: Int?
     var aggregateMinPercent: Double = 85
 
     /// Inclusive end of class generation (instruction end, else semester end).
@@ -45,15 +45,15 @@ final class Semester {
         startDate: Date,
         endDate: Date,
         instructionEndDate: Date? = nil,
-        status: SemesterStatus = .active,
-        aggregateMinPercent: Double = 85
+        aggregateMinPercent: Double = 85,
+        uuid: UUID = UUID()
     ) {
+        self.uuid = uuid
         self.name = name
         self.number = number
         self.startDate = startDate
         self.endDate = endDate
         self.instructionEndDate = instructionEndDate
-        self.status = status
         self.aggregateMinPercent = aggregateMinPercent
         self.subjects = []
         self.timetableSlots = []

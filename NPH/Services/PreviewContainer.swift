@@ -75,7 +75,6 @@ enum PreviewContainer {
             startDate: start,
             endDate: end,
             instructionEndDate: instructionEnd,
-            status: .active,
             aggregateMinPercent: 85
         )
         context.insert(semester)
@@ -112,8 +111,6 @@ enum PreviewContainer {
                 name: course.code,
                 code: course.code,
                 credits: 0,
-                gradingType: .notGraded,
-                countsTowardCGPA: false,
                 minPercentWithClaims: course.minWith,
                 minPercentWithoutClaims: course.minWithout,
                 expectedHours: course.expectedHours,

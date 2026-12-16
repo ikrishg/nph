@@ -23,6 +23,7 @@ extension Subject {
             expectedHours: expectedHours,
             minPercentWithClaims: minPercentWithClaims,
             minPercentWithoutClaims: minPercentWithoutClaims,
+            isValueAdded: isValueAdded,
             classes: classList.map { $0.asAttendanceInput() }
         )
     }

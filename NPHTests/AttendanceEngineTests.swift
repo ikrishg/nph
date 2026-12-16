@@ -799,3 +799,28 @@ struct MedicalCapTests {
         #expect(aggregate.medicalExcludedCount == 0)
     }
 }
+
+struct ValueAddedExclusionTests {
+    @Test func valueAddedSubjectExcludedFromAggregate() {
+        let regular = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: (0..<80).map { _ in AttendanceClassInput(start: Date(), status: .present) }
+                + (0..<20).map { _ in AttendanceClassInput(start: Date(), status: .absent) }
+        )
+        let valueAdded = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            isValueAdded: true,
+            classes: (0..<10).map { _ in AttendanceClassInput(start: Date(), status: .present) }
+                + (0..<90).map { _ in AttendanceClassInput(start: Date(), status: .absent) }
+        )
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [regular, valueAdded], aggregateMinPercent: 85)
+        // Aggregate counts only the regular subject: 80/100, not 90/200.
+        #expect(abs((aggregate.attendance ?? 0) - 0.80) < 1e-9)
+        #expect(aggregate.total == 100)
+        // Results stay aligned with inputs for UI zipping.
+        #expect(aggregate.subjectResults.count == 2)
+        #expect(abs((aggregate.subjectResults[1].attendance ?? 0) - 0.10) < 1e-9)
+    }
+}
