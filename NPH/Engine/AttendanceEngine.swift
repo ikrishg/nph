@@ -15,8 +15,10 @@ import Foundation
 /// when the semester AGGREGATE — present + credited co-curricular/extracurricular
 /// claims over total conducted, i.e. Total % = Present/Conducted × 100 with
 /// co-curricular claims added — is strictly between 74.50% and 84.50%
-/// (84.49% at two decimals). Evaluated on the current aggregate, which is the
-/// end-of-semester aggregate as the semester completes.
+/// (84.49% at two decimals), and medical credit can raise that aggregate only
+/// up to 84.49% (applied credit is trimmed at the cap; see cappedMedicalResults).
+/// Evaluated on the current aggregate, which is the end-of-semester aggregate
+/// as the semester completes.
 enum AttendanceConstants {
     static let medicalBandLower = 74.5
     static let medicalBandUpper = 84.5
@@ -94,6 +96,8 @@ struct SubjectAttendanceResult: Equatable, Sendable {
     var effective: Double? { withPlanned }
 
     var creditedAbsenceCount: Int
+    /// Credited medical portion of creditedAbsenceCount (after band + cap rules).
+    var creditedMedicalAppliedCount: Int = 0
     var submittedAbsenceCount: Int
     var plannedAbsenceCount: Int
     /// Hours that count present when including planned claims (after medical rules).
@@ -387,6 +391,7 @@ enum AttendanceEngine {
             withSubmitted: withSubmitted,
             withPlanned: withPlanned,
             creditedAbsenceCount: creditedTotal,
+            creditedMedicalAppliedCount: creditedMedicalApplied,
             submittedAbsenceCount: submittedTotal,
             plannedAbsenceCount: plannedTotal,
             presentWithPlannedCount: presentWithPlannedCount,
@@ -441,7 +446,7 @@ enum AttendanceEngine {
             )
             let aggregateFraction = preliminary.attendance
 
-            let pass2 = subjects.map {
+            var pass2 = subjects.map {
                 computeSubject(
                     $0,
                     aggregateMinPercent: aggregateMinPercent,
@@ -450,11 +455,47 @@ enum AttendanceEngine {
                     medicalScope: .aggregate
                 )
             }
+            pass2 = cappedMedicalResults(pass2)
             return buildAggregate(from: pass2, subjects: subjects, aggregateMinPercent: aggregateMinPercent)
         }
     }
 
     // MARK: Helpers
+
+    /// Medical credit can raise the aggregate only up to 84.49% (department
+    /// rule): when the pass-2 credited aggregate exceeds the cap, trim applied
+    /// medical credited hours last-subject-first until under the cap, moving
+    /// trimmed hours to medicalExcludedCount. Natural standing above the cap
+    /// is untouched (only the medical-applied portion can be trimmed).
+    /// Note: per-subject skip budgets/needed are computed pre-trim; fractions
+    /// and counts here are recomputed to stay consistent with the trim.
+    private static func cappedMedicalResults(_ results: [SubjectAttendanceResult]) -> [SubjectAttendanceResult] {
+        let total = results.reduce(0) { $0 + $1.total }
+        guard total > 0 else { return results }
+        let presentPlusCredited = results.reduce(0) { $0 + $1.presentCount + $1.creditedAbsenceCount }
+        let capNumerator = Int(floor(0.8449 * Double(total)))
+        var excess = presentPlusCredited - capNumerator
+        guard excess > 0 else { return results }
+
+        var capped = results
+        for index in capped.indices.reversed() where excess > 0 {
+            var result = capped[index]
+            let trimmable = result.creditedMedicalAppliedCount
+            guard trimmable > 0, result.total > 0 else { continue }
+            let trim = min(trimmable, excess)
+            result.creditedAbsenceCount -= trim
+            result.creditedMedicalAppliedCount -= trim
+            result.medicalExcludedCount += trim
+            result.presentWithPlannedCount -= trim
+            let t = Double(result.total)
+            result.attendance = Double(result.presentCount + result.creditedAbsenceCount) / t
+            result.withSubmitted = Double(result.presentCount + result.creditedAbsenceCount + result.submittedAbsenceCount) / t
+            result.withPlanned = Double(result.presentWithPlannedCount) / t
+            capped[index] = result
+            excess -= trim
+        }
+        return capped
+    }
 
     private static func buildAggregate(
         from results: [SubjectAttendanceResult],

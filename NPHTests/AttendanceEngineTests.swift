@@ -734,3 +734,68 @@ struct EngineFPAndThresholdTests {
         #expect(AttendanceEngine.classesNeededToReach(presentPlusCredited: 0, total: 401, minPercent: 90) == 3609)
     }
 }
+
+struct MedicalCapTests {
+    @Test func medicalCreditCappedAt8449Aggregate() {
+        // Base 80% (in band) + 5 medical = 85% uncapped; cap trims to 84
+        // counted hours (floor(0.8449*100)=84), 1 medical excluded.
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: (0..<80).map { _ in AttendanceClassInput(start: Date(), status: .present) }
+                + (0..<15).map { _ in AttendanceClassInput(start: Date(), status: .absent) }
+                + (0..<5).map { _ in
+                    AttendanceClassInput(
+                        start: Date(), status: .absent,
+                        claim: ClaimInput(type: .medical, status: .credited)
+                    )
+                }
+        )
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [subject], aggregateMinPercent: 85)
+        #expect(aggregate.subjectResults[0].creditedAbsenceCount == 4)
+        #expect(aggregate.subjectResults[0].creditedMedicalAppliedCount == 4)
+        #expect(aggregate.medicalExcludedCount == 1)
+        #expect(abs((aggregate.attendance ?? 0) - 0.84) < 1e-9)
+    }
+
+    @Test func medicalCapTrimsLastSubjectsFirst() {
+        func subjectWithMedical() -> AttendanceSubjectInput {
+            AttendanceSubjectInput(
+                expectedHours: 100,
+                minPercentWithClaims: 75,
+                classes: (0..<80).map { _ in AttendanceClassInput(start: Date(), status: .present) }
+                    + (0..<15).map { _ in AttendanceClassInput(start: Date(), status: .absent) }
+                    + (0..<5).map { _ in
+                        AttendanceClassInput(
+                            start: Date(), status: .absent,
+                            claim: ClaimInput(type: .medical, status: .credited)
+                        )
+                    }
+            )
+        }
+        // Total 200, present 160, medical 10 → uncapped 170/200=85%;
+        // cap numerator floor(0.8449*200)=168 → trim 2 from the LAST subject.
+        let aggregate = AttendanceEngine.computeAggregate(
+            subjects: [subjectWithMedical(), subjectWithMedical()],
+            aggregateMinPercent: 85
+        )
+        #expect(aggregate.subjectResults[0].creditedMedicalAppliedCount == 5)
+        #expect(aggregate.subjectResults[1].creditedMedicalAppliedCount == 3)
+        #expect(aggregate.medicalExcludedCount == 2)
+        #expect(abs((aggregate.attendance ?? 0) - 0.84) < 1e-9)
+    }
+
+    @Test func naturalStandingAboveCapIsNotTrimmed() {
+        // No medical claims: 90% natural standing stays 90% (cap trims only
+        // medical-applied credit).
+        let subject = AttendanceSubjectInput(
+            expectedHours: 100,
+            minPercentWithClaims: 75,
+            classes: (0..<90).map { _ in AttendanceClassInput(start: Date(), status: .present) }
+                + (0..<10).map { _ in AttendanceClassInput(start: Date(), status: .absent) }
+        )
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [subject], aggregateMinPercent: 85)
+        #expect(abs((aggregate.attendance ?? 0) - 0.90) < 1e-9)
+        #expect(aggregate.medicalExcludedCount == 0)
+    }
+}
