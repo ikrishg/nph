@@ -26,7 +26,7 @@ struct NPHApp: App {
         if wantsTwoSemesters {
             container = PreviewContainer.makeTwoSemesters()
         } else if wantsScreenshots {
-            container = PreviewContainer.make()
+            container = PreviewContainer.makeScreenshots()
         } else {
             container = ModelContainerFactory.shared
         }

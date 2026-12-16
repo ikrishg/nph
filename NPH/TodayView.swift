@@ -284,12 +284,13 @@ struct TodayView: View {
             if isSelecting {
                 Button("Done") { exitSelection() }
             } else {
-                Button("Today") {
-                    selectedDay = Self.skippingSunday(calendar.startOfDay(for: .now), calendar: calendar)
+                if !isSelectedToday {
+                    Button("Today") {
+                        selectedDay = Self.skippingSunday(calendar.startOfDay(for: .now), calendar: calendar)
+                    }
+                    .fixedSize()
+                    .layoutPriority(1)
                 }
-                .opacity(isSelectedToday ? 0 : 1)
-                .disabled(isSelectedToday)
-                .accessibilityHidden(isSelectedToday)
                 if daySemester != nil {
                     Button {
                         showAddClass = true

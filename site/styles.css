@@ -211,6 +211,20 @@ footer.closing > .wrap {
   padding-bottom: 72px;
 }
 
+@media (min-width: 701px) {
+  .section-in:has(.side-shot) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(16rem, 22rem);
+    gap: 2.5rem 3rem;
+    align-items: center;
+  }
+
+  .section-in:has(.side-shot) .side-shot {
+    justify-self: end;
+  }
+}
+}
+
 .section-in > :last-child,
 .statement-in > :last-child {
   margin-top: auto;
@@ -264,15 +278,14 @@ main > section.hero > .wrap.hero-in {
 
 
 .hero-shot img {
-  width: auto;
-  max-width: min(100%, 22rem);
+  width: min(100%, 22rem);
+  aspect-ratio: 430 / 935;
   height: auto;
-  max-height: min(72svh, 640px);
   object-fit: contain;
   object-position: top;
   border-radius: 1rem;
   border: 1px solid var(--line);
-  background: var(--ink);
+  background: var(--paper);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
@@ -377,7 +390,7 @@ main > section.hero > .wrap.hero-in {
   object-position: top;
   border-radius: 1rem;
   border: 1px solid var(--line);
-  background: var(--ink);
+  background: var(--paper);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
@@ -437,10 +450,9 @@ main > section.hero > .wrap.hero-in {
   }
 
   .hero-shot img {
-    width: auto;
-    max-width: min(20rem, 92vw);
+    width: min(20rem, 92vw);
+    max-width: 100%;
     height: auto;
-    max-height: none;
   }
 
   .section-in > :last-child {
@@ -633,7 +645,7 @@ main > section.hero > .wrap.hero-in {
   max-width: 100%;
   border-radius: 1rem;
   border: 1px solid var(--line);
-  background: var(--ink);
+  background: var(--paper);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
@@ -658,7 +670,7 @@ main > section.hero > .wrap.hero-in {
   align-items: center;
 }
 
-.site-footer a {
+.site-footer a:not(.btn) {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -700,7 +712,7 @@ main > section.hero > .wrap.hero-in {
 }
 
 .mo-wh .mo-w {
-  color: color-mix(in srgb, var(--ink) 58%, var(--paper));
+  color: var(--ink);
   transition: color 160ms ease;
 }
 
@@ -766,15 +778,14 @@ main > section.hero > .wrap.hero-in {
 }
 
 .side-shot img {
-  width: auto;
-  max-width: min(100%, 22rem);
+  width: min(100%, 22rem);
+  aspect-ratio: 430 / 935;
   height: auto;
-  max-height: min(72svh, 640px);
   object-fit: contain;
   object-position: top;
   border-radius: 1rem;
   border: 1px solid var(--line);
-  background: var(--ink);
+  background: var(--paper);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
