@@ -20,7 +20,7 @@
 - Semesters can be deleted from Edit semester (cascades subjects, classes, claims, timetable, blackouts).
 - Today should lead with a large aggregate attendance %, then a “Day, date” heading, then today’s classes — no coaching/fluff copy; no settings entry on the home/Today screen.
 - Add class prefills from the last class that day (subject + start at prior end); date is always the selected day.
-- Claimed absences tint by type (yellow extracurricular, blue medical, pink CPCG); rejected stays red. CPCG is always all caps. Claims tab is newest-first with “Needs attention” for planned claims older than 5 days; continuous claims sharing event name + status + type are grouped; row title is Event Name.
+- Claimed absences tint by type (yellow extracurricular, blue medical, pink placement); rejected stays red. Claims tab is newest-first with “Needs attention” for planned claims older than 5 days; continuous claims sharing event name + status + type are grouped; row title is Event Name.
 - Subjects may set optional course start/end dates that clamp timetable generation.
 
 ## Learned Workspace Facts

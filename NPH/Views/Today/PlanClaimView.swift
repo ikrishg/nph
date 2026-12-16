@@ -76,7 +76,7 @@ struct PlanClaimView: View {
                     Picker("Claim type", selection: $type) {
                         Text("Extracurricular").tag(ClaimType.extracurricular)
                         Text("Medical").tag(ClaimType.medical)
-                        Text("CPCG").tag(ClaimType.cpcg)
+                        Text("Placement").tag(ClaimType.cpcg)
                     }
                     Picker("Claim status", selection: $status) {
                         Text("Planned").tag(ClaimStatus.planned)

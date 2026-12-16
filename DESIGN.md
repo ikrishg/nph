@@ -76,7 +76,7 @@ NPH is an **Operate** iOS app: TabView + NavigationStack + List/Form. Brand expr
 - **Structure:** `label` / `secondary` / `tertiary` / system backgrounds / separators.
 - **Standing bands:** big attendance % uses green (&gt;85), orange (&gt;80), yellow (&gt;75), else red.
 - **Marking:** green Present, red Absent/rejected claim; orange for unmarked backlog urgency.
-- **Claims on absences:** extracurricular yellow tint, medical blue, CPCG pink; rejected stays red.
+- **Claims on absences:** extracurricular yellow tint, medical blue, placement pink; rejected stays red.
 - **Don't:** invent brand hex palettes, purple gradients, or glassmorphism.
 
 ## Typography
