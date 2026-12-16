@@ -84,12 +84,56 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
     <h2>Analytics and tracking</h2>
     <p>
-      NPH measures anonymous usage to understand which features are used:
-      the app sends a small number of usage events (such as setup completed,
-      class marked, and claim filed — never your subjects, notes, or names)
-      to Google Analytics, and this website loads Google Tag Manager for the
-      same purpose. No advertising identifier is collected, and nothing is
-      used for ads or sold.
+      NPH is a personal utility and still does not sell data or show ads.
+      It optionally measures anonymous usage — in the app only if you turn
+      it on, and on this website through Google Tag Manager — to understand
+      which features are actually used. No advertising identifier is
+      collected, and analytics data is not linked to any ads account.
+    </p>
+
+    <h3>App analytics (opt-in)</h3>
+    <p>
+      Analytics in the app is <strong>off by default</strong>. Nothing is
+      collected until you explicitly turn on “Share anonymous usage
+      analytics” in the app’s Privacy &amp; Support screen (semester menu,
+      top right of Subjects or Claims). When on, the app sends a small
+      number of generic usage events to Google Analytics (via Firebase):
+      setup completed, a class marked (present/absent only, no values),
+      and a claim filed (claim type and status only). Screen views are
+      reported automatically. Your attendance values, subjects, claim
+      notes, medical details, name, and email are never sent as event
+      properties.
+    </p>
+
+    <h3>What Google Analytics collects</h3>
+    <p>
+      For each opted-in device Google receives: a Device ID and an
+      anonymous User ID (the Firebase app-instance identifier), Coarse
+      Location derived from your IP address by Google, and Product
+      Interaction (the event names and generic properties above). It is
+      used for analytics purposes only, is not used for tracking across
+      other companies’ apps or websites, and is sent over encrypted
+      connections to Google, which processes it under its own security
+      and privacy controls.
+    </p>
+
+    <h3>Retention and deletion</h3>
+    <p>
+      Event data is retained by Google for a limited period configured for
+      this app (Firebase Analytics default retention is two months), then
+      deleted or aggregated. Turning the in-app toggle off stops all
+      further collection immediately and the choice persists across
+      launches. To request deletion of data already associated with your
+      anonymous identifiers, email
+      <a href="mailto:i@krishg.com">i@krishg.com</a>.
+    </p>
+
+    <h3>This website</h3>
+    <p>
+      This website loads Google Tag Manager, which loads Google Analytics
+      measurement for page views. You can block it with your browser’s
+      tracking protections or content blockers; the site works the same
+      either way.
     </p>
 
     <h2>Contact</h2>
