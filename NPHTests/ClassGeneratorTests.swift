@@ -505,6 +505,31 @@ struct ClassGeneratorFaultFixTests {
         #expect(subject.classList.filter { $0.origin == .summary }.count == 50)
     }
 
+    @Test func summaryStandingCreatesDistinctHourlessRows() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let subject = makeSubject(in: context)
+
+        let inserted = ClassGenerator.addSummaryStanding(
+            for: subject,
+            presentHours: 2,
+            totalHours: 4,
+            anchorDay: day(2026, 1, 5),
+            in: context,
+            calendar: calendar
+        )
+
+        #expect(inserted == 4)
+        let rows = subject.classList.filter { $0.origin == .summary }
+        #expect(rows.count == 4)
+        #expect(rows.filter { $0.status == .present }.count == 2)
+        #expect(rows.filter { $0.status == .absent }.count == 2)
+        // Distinct starts: launch dedupe keys on (subject, start).
+        #expect(Set(rows.map(\.start)).count == 4)
+        let counts = StandingHoursSummary.counts(for: subject)
+        #expect(counts.present == 2 && counts.total == 4)
+    }
+
     @Test func deleteUnmarkedGeneratedFutureOnlyKeepsPastRows() throws {
         let container = makeContainer() // retained: mainContext alone releases the container
         let context = container.mainContext

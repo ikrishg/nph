@@ -28,6 +28,15 @@ struct SubjectClassesView: View {
             .sorted { $0.start > $1.start }
     }
 
+    /// Hourless standing-hours entries (entered as present/total before the
+    /// timetable existed). They carry no time of day; shown in creation order
+    /// so claims can be filed/edited on their absent entries.
+    private var standingHourRows: [ClassInstance] {
+        subject.classList
+            .filter { $0.origin == .summary }
+            .sorted { $0.start < $1.start }
+    }
+
     private var classesByMonth: [(month: Date, instances: [ClassInstance])] {
         let grouped = Dictionary(grouping: regularClasses) { instance in
             calendar.date(from: calendar.dateComponents([.year, .month], from: instance.start))!
@@ -54,9 +63,21 @@ struct SubjectClassesView: View {
                     }
                     .foregroundStyle(.primary)
                 }
+
+                if !unmarkedOnly {
+                    Section {
+                        ForEach(Array(standingHourRows.enumerated()), id: \.element.persistentModelID) { index, instance in
+                            standingHourRow(instance: instance, number: index + 1)
+                        }
+                    } header: {
+                        Text("Standing hours entries")
+                    } footer: {
+                        Text("Entered before the timetable. File or edit claims on absent entries; timetable classes after these are generated separately.")
+                    }
+                }
             }
 
-            if regularClasses.isEmpty {
+            if regularClasses.isEmpty && standingHourRows.isEmpty {
                 Text(unmarkedOnly ? "No unmarked classes" : "No classes")
                     .foregroundStyle(.secondary)
             } else {
@@ -86,6 +107,31 @@ struct SubjectClassesView: View {
         .sheet(isPresented: $showStandingSheet) {
             StandingHoursSheet(subject: subject, onDone: onChanged)
         }
+    }
+
+    @ViewBuilder
+    private func standingHourRow(instance: ClassInstance, number: Int) -> some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text("Standing hour \(number)")
+                Text("No time set · Standing hours")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            AttendanceStatusControl(instance: instance, onChanged: onChanged)
+        }
+        .accessibilityLabel("Standing hour \(number), \(instance.status.rawValue)")
+        .attendanceSwipe(
+            instance: instance,
+            onClaim: { claimTarget = instance },
+            onDelete: !ClassDeletion.isDeletable(instance) ? nil : {
+                ClassDeletion.delete([instance], in: modelContext)
+                NotificationScheduler.shared.reschedule(in: modelContext)
+                onChanged()
+            },
+            onChanged: onChanged
+        )
     }
 
     @ViewBuilder
