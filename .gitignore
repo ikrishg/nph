@@ -25,7 +25,8 @@ xcuserdata/
 .cursor/
 .impeccable/*
 !.impeccable/config.json
-.taste-skill/
+.taste-skill/*
+!.taste-skill/waivers.json
 
 # Vercel
 .vercel/

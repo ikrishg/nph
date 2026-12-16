@@ -25,6 +25,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
   <link rel="stylesheet" href="styles.css" />
   <link rel="preload" href="fonts/outfit-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/outfit-600.woff2" as="font" type="font/woff2" crossorigin />
@@ -58,122 +59,236 @@
   </script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="./" aria-label="NPH home">
-      <img class="brand-mark" src="icon.svg" width="32" height="32" alt="" />
-      <span class="brand-name">NPH</span>
-    </a>
-    <nav class="nav" aria-label="Primary">
-      <a href="privacy/">Privacy</a>
-      <a href="support/">Support</a>
-    </nav>
+  <header class="site-header nav">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="wrap header-in">
+      <a class="brand" href="./" aria-label="NPH home">
+        <img class="brand-mark" src="icon.svg" width="32" height="32" alt="" />
+        <span class="brand-name">NPH</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="privacy/">Privacy</a>
+        <a href="support/">Support</a>
+      </nav>
+    </div>
   </header>
 
   <main id="main" tabindex="-1">
-    <section class="hero wrap">
-      <h1 class="reveal">Nil Pending Hours</h1>
-      <p class="hero-lead reveal reveal-delay">
-        Nil Pending Hours is a CHRIST University attendance tracker. Know your attendance before ESE eligibility gets close.
-        Mark hours, file claims, see standing. On your phone. Private.
-      </p>
-      <div class="cta-row reveal reveal-delay-2">
-        <a class="btn btn-primary" href="https://apps.apple.com/app/id6811146182">
-          Get on the App Store
-        </a>
-        <a class="btn btn-ghost" href="support/">Support</a>
+    <section class="hero" data-enter aria-labelledby="hero-h">
+      <div class="wrap hero-in">
+        <div class="hero-text">
+          <h1 id="hero-h" class="reveal">Nil Pending Hours: CHRIST attendance tracker</h1>
+          <p class="hero-lead reveal reveal-delay">
+            Know your attendance before ESE eligibility gets close.
+            Mark hours, file claims, see standing. On your phone. Private.
+          </p>
+          <div class="cta-row reveal reveal-delay-2">
+            <a class="btn btn-primary" href="https://apps.apple.com/app/id6811146182">
+              Get on the App Store
+            </a>
+            <a class="btn btn-ghost" href="support/">Support</a>
+          </div>
+          <p class="hero-note reveal reveal-delay-2">
+            ₹199 on iPhone. Unofficial. Not affiliated with CHRIST University.
+          </p>
+        </div>
+        <figure class="hero-shot reveal reveal-delay">
+          <img src="images/today-700.webp" srcset="images/today-430.webp 430w, images/today-700.webp 700w" sizes="(max-width: 700px) 15rem, 24rem" width="430" height="935" alt="Today screen with aggregate attendance and today’s classes" loading="eager" fetchpriority="high" decoding="async" />
+        </figure>
       </div>
-      <p class="hero-note reveal reveal-delay-2">
-        ₹199 on iPhone. Unofficial. Not affiliated with CHRIST University.
-      </p>
     </section>
 
-    <section class="shots wrap">
-      <h2 class="sr-only">Screenshots</h2>
-      <figure class="shot">
-        <img src="images/today-700.webp" srcset="images/today-430.webp 430w, images/today-700.webp 700w" sizes="(max-width: 600px) 18rem, (max-width: 900px) 44vw, 22rem" width="430" height="935" alt="Today screen with aggregate attendance and today’s classes" loading="eager" fetchpriority="high" decoding="async" />
-      </figure>
-      <figure class="shot">
-        <img src="images/subjects-700.webp" srcset="images/subjects-430.webp 430w, images/subjects-700.webp 700w" sizes="(max-width: 600px) 18rem, (max-width: 900px) 44vw, 22rem" width="430" height="935" alt="Subjects sorted by lowest attendance standing" loading="lazy" decoding="async" />
-      </figure>
-      <figure class="shot">
-        <img src="images/claims-700.webp" srcset="images/claims-430.webp 430w, images/claims-700.webp 700w" sizes="(max-width: 600px) 18rem, (max-width: 900px) 44vw, 22rem" width="430" height="935" alt="Claims list with needs-attention section" loading="lazy" decoding="async" />
-      </figure>
+    <section class="shots" aria-label="App screenshots">
+      <div class="wrap shots-in">
+        <h2 class="sr-only">Screenshots</h2>
+        <div class="shots-grid">
+          <figure class="shot">
+            <img src="images/today-700.webp" srcset="images/today-430.webp 430w, images/today-700.webp 700w" sizes="(max-width: 600px) 13rem, (max-width: 900px) 44vw, 22rem" width="430" height="935" alt="Today screen with aggregate attendance and today’s classes" loading="lazy" decoding="async" />
+          </figure>
+          <figure class="shot">
+            <img src="images/subjects-700.webp" srcset="images/subjects-430.webp 430w, images/subjects-700.webp 700w" sizes="(max-width: 600px) 13rem, (max-width: 900px) 44vw, 22rem" width="430" height="935" alt="Subjects sorted by lowest attendance standing" loading="lazy" decoding="async" />
+          </figure>
+          <figure class="shot">
+            <img src="images/claims-700.webp" srcset="images/claims-430.webp 430w, images/claims-700.webp 700w" sizes="(max-width: 600px) 13rem, (max-width: 900px) 44vw, 22rem" width="430" height="935" alt="Claims list with needs-attention section" loading="lazy" decoding="async" />
+          </figure>
+        </div>
+      </div>
     </section>
 
-    <section class="section wrap">
-      <h2>Built around handbook floors</h2>
-      <p>
-        Aggregate ESE eligibility usually needs about 85%. Subject floors often sit at 75%.
-        After a few skips, a notes app or spreadsheet stops answering the real question:
-        how many hours you can still miss.
-      </p>
-      <p>
-        NPH derives standing from the classes you mark. Credited, submitted, and planned claims
-        each show as their own line. Open it between hours.
-      </p>
+    <section class="section statement" data-moment="word-highlight" aria-label="Standing, derived">
+      <div class="wrap statement-in">
+        <p class="mo-wh__text">Open Today and the number is already there: aggregate standing, subject floors, and claims counted the way the <strong>handbook</strong> counts them.</p>
+        <div class="stat-chips" aria-hidden="true">
+          <span><strong>75%</strong> subject floors</span>
+          <span><strong>85%</strong> ESE aggregate</span>
+          <span><strong>84.49%</strong> medical cap</span>
+        </div>
+      </div>
     </section>
 
-    <section class="section wrap">
-      <h2>How you use it</h2>
-      <ol class="steps">
-        <li>
-          <span class="step-index" aria-hidden="true">1</span>
-          <div>
-            <strong>Set up once</strong>
-            Semester, course codes, Mon–Sat timetable. Optionally enter hours present / total if you are mid-semester and do not want to backfill every past hour.
+    <section class="section">
+      <div class="wrap section-in">
+        <div class="head">
+          <h2>Handbook attendance floors</h2>
+          <p>
+            Aggregate ESE eligibility usually needs about 85%. Subject floors often sit at 75%.
+            After a few skips, a notes app or spreadsheet stops answering the real question:
+            how many hours you can still miss.
+          </p>
+          <p>
+            NPH derives standing from the classes you mark. Credited, submitted, and planned claims
+            each show as their own line. Open it between hours.
+          </p>
+        </div>
+        <div class="bars" role="img" aria-label="Bar chart: subject floor 75 percent, aggregate ESE line 85 percent, medical band 74.50 to 84.49 percent">
+          <div class="bar-row">
+            <span class="bar-label">Subject floor</span>
+            <span class="bar-track"><span class="bar-fill" style="width:75%"></span></span>
+            <span class="bar-value">75%</span>
           </div>
-        </li>
-        <li>
-          <span class="step-index" aria-hidden="true">2</span>
-          <div>
-            <strong>Mark on Today</strong>
-            Large aggregate %, then the day, then the class list. Jump to past dates when you need to catch up.
+          <div class="bar-row">
+            <span class="bar-label">Aggregate ESE line</span>
+            <span class="bar-track"><span class="bar-fill" style="width:85%"></span></span>
+            <span class="bar-value">85%</span>
           </div>
-        </li>
-        <li>
-          <span class="step-index" aria-hidden="true">3</span>
-          <div>
-            <strong>File claims when you should</strong>
-            Extracurricular, medical, CPCG. See which planned claims are overdue.
+          <div class="bar-row">
+            <span class="bar-label">Medical band</span>
+            <span class="bar-track"><span class="bar-band" style="left:74.5%;width:9.99%"></span></span>
+            <span class="bar-value">74.50–84.49%</span>
           </div>
-        </li>
-      </ol>
+        </div>
+      </div>
     </section>
 
-    <section class="section wrap">
-      <h2>Private by default</h2>
-      <ul class="rules">
-        <li><strong>Your device, your iCloud.</strong> Optional private sync across your own devices.</li>
-        <li><strong>Handbook-shaped defaults.</strong> Subject floors, aggregate ESE context, medical claim band.</li>
-        <li><strong>Editable history.</strong> Change a mark, delete a cancelled hour, cancel a blackout day.</li>
-      </ul>
+    <section class="section">
+      <div class="wrap section-in">
+        <div class="head">
+          <h2>Setup, marking and claims</h2>
+        </div>
+        <div class="split">
+        <ol class="steps">
+          <li>
+            <span class="step-index" aria-hidden="true">1</span>
+            <div>
+              <strong>Set up once</strong>
+              Semester, course codes, Mon–Sat timetable. Optionally enter hours present / total if you are mid-semester and do not want to backfill every past hour.
+            </div>
+          </li>
+          <li>
+            <span class="step-index" aria-hidden="true">2</span>
+            <div>
+              <strong>Mark on Today</strong>
+              Large aggregate %, then the day, then the class list. Jump to past dates when you need to catch up.
+            </div>
+          </li>
+          <li>
+            <span class="step-index" aria-hidden="true">3</span>
+            <div>
+              <strong>File claims when you should</strong>
+              Extracurricular, medical, CPCG. See which planned claims are overdue.
+            </div>
+          </li>
+        </ol>
+        <figure class="side-shot">
+          <img src="images/today-700.webp" srcset="images/today-430.webp 430w, images/today-700.webp 700w" sizes="(max-width: 700px) 15rem, 26rem" width="430" height="935" alt="Today screen with aggregate attendance and today’s classes" loading="lazy" decoding="async" />
+        </figure>
+        </div>
+      </div>
     </section>
 
-    <section class="section wrap final">
-      <h2>Check standing between classes</h2>
-      <p>
-        NPH is for aggregate attendance and claims when you need a clear number mid-semester.
-      </p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="https://apps.apple.com/app/id6811146182">
-          Get on the App Store
-        </a>
-        <a class="btn btn-ghost" href="mailto:i@krishg.com">Email i@krishg.com</a>
+    <section class="section">
+      <div class="wrap section-in">
+        <div class="head">
+          <h2>Private sync and editable history</h2>
+        </div>
+        <div class="split">
+        <ul class="rules">
+          <li><strong>Your device, your iCloud.</strong> Optional private sync across your own devices.</li>
+          <li><strong>Handbook-shaped defaults.</strong> Subject floors, aggregate ESE context, medical claim band.</li>
+          <li><strong>Editable history.</strong> Change a mark, delete a cancelled hour, cancel a blackout day.</li>
+        </ul>
+        <figure class="side-shot">
+          <img src="images/claims-700.webp" srcset="images/claims-430.webp 430w, images/claims-700.webp 700w" sizes="(max-width: 700px) 15rem, 26rem" width="430" height="935" alt="Claims list with needs-attention section" loading="lazy" decoding="async" />
+        </figure>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="wrap">
-      <span>© 2026 Krish Gupta</span>
-      <span>
-        <a href="privacy/">Privacy</a>
-        <a href="support/">Support</a>
-        ·
-        <a href="mailto:i@krishg.com">i@krishg.com</a>
-      </span>
+  <footer class="site-footer closing">
+    <div class="wrap closing-in">
+      <div class="closing-call">
+        <div class="closing-cta">
+          <h2>Standing check between classes</h2>
+          <p>NPH is for aggregate attendance and claims when you need a clear number mid-semester.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="https://apps.apple.com/app/id6811146182">
+              Get on the App Store
+            </a>
+            <a class="btn btn-ghost" href="mailto:i@krishg.com">Email i@krishg.com</a>
+          </div>
+        </div>
+        <figure class="closing-shot">
+          <img src="images/subjects-700.webp" srcset="images/subjects-430.webp 430w, images/subjects-700.webp 700w" sizes="(max-width: 700px) 15rem, 24rem" width="430" height="935" alt="Subjects sorted by lowest attendance standing" loading="lazy" decoding="async" />
+        </figure>
+      </div>
+      <div class="legal">
+        <span>© 2026 Krish Gupta</span>
+        <span class="legal-links">
+          <a href="privacy/">Privacy</a>
+          <a href="support/">Support</a>
+          <a href="mailto:i@krishg.com">i@krishg.com</a>
+        </span>
+      </div>
     </div>
   </footer>
+  <script>
+    // word-highlight moment: words turn from half-ink to ink as the statement crosses mid-screen.
+    (function () {
+      var root = document.querySelector('[data-moment="word-highlight"]');
+      if (!root) return;
+      var text = root.querySelector('.mo-wh__text');
+      if (!text) return;
+      root.classList.add('mo-wh');
+      function splitWords(node) {
+        Array.prototype.slice.call(node.childNodes).forEach(function (child) {
+          if (child.nodeType === 3) {
+            var frag = document.createDocumentFragment();
+            child.textContent.split(/(\s+)/).forEach(function (part) {
+              if (!part) return;
+              if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(' ')); return; }
+              var span = document.createElement('span');
+              span.className = 'mo-w';
+              span.textContent = part;
+              frag.appendChild(span);
+            });
+            node.replaceChild(frag, child);
+          } else if (child.nodeType === 1) {
+            splitWords(child);
+          }
+        });
+      }
+      splitWords(text);
+      var words = root.querySelectorAll('.mo-w');
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        words.forEach(function (w) { w.classList.add('is-on'); });
+        return;
+      }
+      var current = -1;
+      function update() {
+        var r = text.getBoundingClientRect();
+        var vh = window.innerHeight;
+        var start = vh * 0.85, end = vh * 0.45;
+        var t = (start - r.top) / Math.max(1, (start - end) + r.height);
+        t = Math.max(0, Math.min(1, t));
+        var atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+        var k = atEnd ? words.length : Math.round(t * words.length);
+        if (k === current) return;
+        current = k;
+        words.forEach(function (w, i) { w.classList.toggle('is-on', i < k); });
+      }
+      window.addEventListener('scroll', update, { passive: true });
+    })();
+  </script>
 </body>
 </html>
