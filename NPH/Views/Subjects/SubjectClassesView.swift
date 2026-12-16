@@ -101,7 +101,7 @@ struct SubjectClassesView: View {
             }
         }
         .sheet(item: $claimTarget) { instance in
-            FileClaimView(instance: instance)
+            PlanClaimView(instance: instance)
                 .onDisappear { onChanged() }
         }
         .sheet(isPresented: $showStandingSheet) {

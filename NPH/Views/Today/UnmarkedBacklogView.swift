@@ -91,17 +91,17 @@ struct UnmarkedBacklogView: View {
                     selectedCount: selectedIDs.count,
                     onMarkPresent: { startBulkMark(status: .present) },
                     onMarkAbsent: { startBulkMark(status: .absent) },
-                    onFileClaims: { showBulkClaim = true },
+                    onPlanClaims: { showBulkClaim = true },
                     onDelete: { confirmBulkDelete = true }
                 )
             }
         }
         .sheet(item: $claimTarget) { instance in
-            FileClaimView(instance: instance)
+            PlanClaimView(instance: instance)
                 .onDisappear { bump() }
         }
         .sheet(isPresented: $showBulkClaim) {
-            BulkFileClaimView(instances: selectedInstances) {
+            BulkPlanClaimView(instances: selectedInstances) {
                 exitSelection()
                 bump()
             }

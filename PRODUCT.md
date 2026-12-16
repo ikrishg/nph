@@ -14,7 +14,7 @@ Primary user: a single CHRIST (Deemed to be University) undergraduate tracking t
 
 ## Product Purpose
 
-NPH lets one student mark class attendance, file claims, and see standing against Christite Handbook attendance rules—without coaching essays or decorative dashboards.
+NPH lets one student mark class attendance, plan claims, and see standing against Christite Handbook attendance rules—without coaching essays or decorative dashboards.
 
 Success: open Today, see aggregate % and eligibility context, mark today’s classes, manage holidays via blackouts, and scan subject standing from the Subjects tab.
 

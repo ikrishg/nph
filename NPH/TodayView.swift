@@ -147,11 +147,11 @@ struct TodayView: View {
                 }
             }
             .sheet(item: $claimTarget) { instance in
-                FileClaimView(instance: instance)
+                PlanClaimView(instance: instance)
                     .onDisappear { refresh() }
             }
             .sheet(isPresented: $showBulkClaim) {
-                BulkFileClaimView(instances: selectedInstances) {
+                BulkPlanClaimView(instances: selectedInstances) {
                     exitSelection()
                     refresh()
                 }
@@ -309,7 +309,7 @@ struct TodayView: View {
                     selectedCount: selectedIDs.count,
                     onMarkPresent: { startBulkMark(instances: selectedInstances, status: .present) },
                     onMarkAbsent: { startBulkMark(instances: selectedInstances, status: .absent) },
-                    onFileClaims: { showBulkClaim = true },
+                    onPlanClaims: { showBulkClaim = true },
                     onDelete: { confirmBulkDelete = true }
                 )
             }

@@ -104,9 +104,9 @@ struct ClaimsView: View {
                 if let instances = editingInstances {
                     Group {
                         if instances.count == 1, let only = instances.first {
-                            FileClaimView(instance: only)
+                            PlanClaimView(instance: only)
                         } else {
-                            FileClaimView(instances: instances)
+                            PlanClaimView(instances: instances)
                         }
                     }
                     .onDisappear { refresh() }
@@ -205,7 +205,7 @@ struct ClaimsView: View {
                 ContentUnavailableView {
                     Label("No Claims", systemImage: "paperclip")
                 } description: {
-                    Text("File a claim from a class on Today.")
+                    Text("Plan a claim from a class on Today.")
                 } actions: {
                     if let onGoToToday {
                         Button("Go to Today", action: onGoToToday)
@@ -223,7 +223,7 @@ struct ClaimsView: View {
                 ContentUnavailableView {
                     Label("No Claims", systemImage: "paperclip")
                 } description: {
-                    Text("File a claim from a class on Today.")
+                    Text("Plan a claim from a class on Today.")
                 } actions: {
                     if let onGoToToday {
                         Button("Go to Today", action: onGoToToday)
@@ -352,7 +352,7 @@ struct ClaimsView: View {
 
         let needsAttention = groups.filter { group in
             guard group.status == .planned else { return false }
-            // A freshly filed claim on an old class is not overdue: anchor on
+            // A freshly planned claim on an old class is not overdue: anchor on
             // the earliest filing in the group, falling back to the class date
             // only if nothing in the group was ever filed.
             let anchor = group.claims.compactMap(\.filedOn).min()

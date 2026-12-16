@@ -12,7 +12,7 @@ Nil Pending Hours: Attendance
 Christite ESE standing, claims
 
 ## Promotional text (164/170)
-Attendance standing between classes. Mark hours, file claims, and see credited, submitted, and planned against handbook floors. Private on iPhone and iCloud.
+Attendance standing between classes. Mark hours, plan claims, and see credited, submitted, and planned against handbook floors. Private on iPhone and iCloud.
 
 ## Description
 Nil Pending Hours (NPH) is an attendance and claims tracker for CHRIST (Deemed to be University) students. Unofficial student tool — not affiliated with or endorsed by the university. One-time ₹199. No subscription.

@@ -1,12 +1,12 @@
 //
-//  BulkFileClaimView.swift
+//  BulkPlanClaimView.swift
 //  NPH
 //
 
 import SwiftUI
 import SwiftData
 
-struct BulkFileClaimView: View {
+struct BulkPlanClaimView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query private var allClaims: [Claim]
@@ -71,7 +71,7 @@ struct BulkFileClaimView: View {
                     }
                 }
             }
-            .navigationTitle("File claims")
+            .navigationTitle("Plan claims")
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(isDirty)
             .toolbar {
@@ -111,7 +111,7 @@ struct BulkFileClaimView: View {
         }
         do {
             try modelContext.save()
-            AnalyticsEvents.claimFiled(type: type, status: status)
+            AnalyticsEvents.claimPlanned(type: type, status: status)
             onDone()
             dismiss()
         } catch {
