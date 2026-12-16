@@ -9,6 +9,8 @@
   <meta name="theme-color" content="#f4f0e8" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Nil Pending Hours" />
+  <meta property="og:locale" content="en_IN" />
   <meta property="og:url" content="https://ikrishg.github.io/nph/privacy/" />
   <meta property="og:title" content="Privacy: Nil Pending Hours" />
   <meta property="og:description" content="Nil Pending Hours (NPH) — Privacy policy for the Nil Pending Hours attendance tracker." />
@@ -21,7 +23,7 @@
   <meta name="twitter:title" content="Privacy: Nil Pending Hours" />
   <meta name="twitter:description" content="Nil Pending Hours (NPH) — Privacy policy for the Nil Pending Hours attendance tracker." />
   <meta name="twitter:image" content="https://ikrishg.github.io/nph/images/share.png" />
-  <meta name="twitter:image:alt" content="Nil Pending Hours attendance tracker
+  <meta name="twitter:image:alt" content="Nil Pending Hours attendance tracker" />
   <link rel="icon" href="../icon.svg" type="image/svg+xml" />
   <link rel="icon" href="../favicon.ico" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
@@ -67,13 +69,25 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <h2>What NPH stores</h2>
     <p>
       Semesters, subjects, timetable slots, class attendance, claims, and blackouts
-      you enter. That data lives in the app store on your iPhone.
+      you enter. That data lives in the app’s local database on your iPhone.
     </p>
 
     <h2>iCloud sync</h2>
     <p>
       If you are signed into iCloud on the device, NPH may sync that personal store through
-      Apple’s private CloudKit container for your Apple ID. Sync stays between your devices.
+      Apple’s private CloudKit container for your Apple ID. That copy is stored in your private
+      iCloud database on Apple’s servers, linked to your Apple ID — not to a server run by
+      Krish Gupta. Sync stays between your devices.
+    </p>
+
+    <h2>Deleting your data</h2>
+    <p>
+      Delete a single semester in the app: Subjects → semester menu (top right) → Edit semester →
+      Delete semester. This removes that semester’s subjects, classes, claims, timetable, and
+      blackouts. Deleting the app removes its local database from the iPhone. To remove the
+      iCloud copy, manage NPH data in iCloud storage settings, or delete the semester in the app
+      while sync is on so the deletion syncs. Sync follows your iCloud sign-in; signing out of
+      iCloud on the device stops sync.
     </p>
 
     <h2>Notifications</h2>
@@ -85,10 +99,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <h2>Analytics and tracking</h2>
     <p>
       NPH is a personal utility and still does not sell data or show ads.
-      It optionally measures anonymous usage — in the app only if you turn
+      It optionally measures usage — in the app only if you turn
       it on, and on this website through Google Tag Manager — to understand
       which features are actually used. No advertising identifier is
       collected, and analytics data is not linked to any ads account.
+      App analytics identifiers are pseudonymous: they are linked to this
+      installation of the app, not to your name, email, or account (the app
+      has none), so treat the data as linkable to the installation rather
+      than anonymous.
     </p>
 
     <h3>App analytics (opt-in)</h3>
@@ -98,18 +116,19 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       analytics” in the app’s Privacy &amp; Support screen (semester menu,
       top right of Subjects or Claims). When on, the app sends a small
       number of generic usage events to Google Analytics (via Firebase):
-      setup completed, a class marked (present/absent only, no values),
-      and a claim filed (claim type and status only). Screen views are
-      reported automatically. Your attendance values, subjects, claim
-      notes, medical details, name, and email are never sent as event
-      properties.
+      setup completed; a class marked, with its present/absent status and a
+      <code>count</code> parameter giving how many classes were marked in that
+      action; and a claim planned, with claim type and status only. Screen
+      views are reported automatically. Your attendance percentages,
+      subjects, claim notes, medical details, name, and email are never
+      sent as event properties.
     </p>
 
     <h3>What Google Analytics collects</h3>
     <p>
-      For each opted-in device Google receives: a Device ID and an
-      anonymous User ID (the Firebase app-instance identifier), Coarse
-      Location derived from your IP address by Google, and Product
+      For each opted-in device Google receives: a Device ID and a User ID
+      (the Firebase app-instance identifier, linked to this installation),
+      Coarse Location derived from your IP address by Google, and Product
       Interaction (the event names and generic properties above). It is
       used for analytics purposes only, is not used for tracking across
       other companies’ apps or websites, and is sent over encrypted
@@ -124,7 +143,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       deleted or aggregated. Turning the in-app toggle off stops all
       further collection immediately and the choice persists across
       launches. To request deletion of data already associated with your
-      anonymous identifiers, email
+      pseudonymous identifiers, email
       <a href="mailto:i@krishg.com">i@krishg.com</a>.
     </p>
 
@@ -152,7 +171,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <footer class="site-footer">
     <div class="wrap legal">
       <span>© 2026 Krish Gupta</span>
-      <span>
+      <span class="legal-links">
         <a href="../privacy/">Privacy</a>
         <a href="../support/">Support</a>
         <a href="mailto:i@krishg.com">i@krishg.com</a>
