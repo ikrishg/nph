@@ -30,8 +30,19 @@ typography:
     fontWeight: 600
     textStyle: "largeTitle"
     note: "Prefer Dynamic Type / scaledMetric over fixed pt"
+  web-body:
+    fontFamily: "Outfit"
+    fontWeight: 400
+    note: "Marketing site only (site/); app stays on SF Pro"
+  web-display:
+    fontFamily: "Outfit"
+    fontWeight: 600
+    note: "Marketing site headings only (site/)"
 rounded:
   control: "8pt continuous"
+  web-control: "12px"
+  web-media: "16px"
+  web-brand: "7.2px"
 spacing:
   list-section: "system List / Form"
   tight: "4pt"
@@ -102,6 +113,14 @@ NPH is an **Operate** iOS app: TabView + NavigationStack + List/Form. Brand expr
 - **Timetable grid:** Mon–Sat × hour rows; per-weekday hour sets; cell menus assign subject; min 44×44 pt targets.
 - **Empty states:** short `ContentUnavailableView` copy — one line, no gesture tutorials.
 - **Sheets:** Cancel / Done or Add; swipe-to-dismiss unless data loss.
+
+## Marketing site (web, `site/`)
+
+The website is a separate surface from the app chrome above and intentionally
+uses its own tokens: Outfit (400/600, self-hosted) for headings and body,
+12px control radius, 16px screenshot radius, flat paper ground. This is a
+documented brand addition for the web only — the app itself stays on system
+type (SF Pro) and system materials per this document.
 
 ## Do's and Don'ts
 

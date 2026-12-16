@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "site/**"
+        ],
+        "createdAt": "2026-12-16T05:35:47.218Z",
+        "reason": "Incumbent deliberate paper ground since site creation; warm paper is the brand ground, documented in DESIGN.md marketing-site tokens. Refinement preserves identity."
+      }
+    ]
+  }
+}
