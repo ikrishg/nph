@@ -2,7 +2,7 @@
 
 Personal iPhone attendance tracker for CHRIST (Deemed to be University) students.
 
-Mark classes, file claims, and see standing against handbook floors (subject floors often ~75%, aggregate ESE context often ~85%). Data stays on your device with optional private iCloud sync. No accounts, sharing, grades UI, or server of yours.
+Mark classes, plan claims, and see standing against handbook floors (subject floors often ~75%, aggregate ESE context often ~85%). Data stays on your device with optional private iCloud sync. No accounts, sharing, grades UI, or server of yours.
 
 Site: [ikrishg.github.io/nph](https://ikrishg.github.io/nph) · App Store: [id6811146182](https://apps.apple.com/app/id6811146182) · Support: [i@krishg.com](mailto:i@krishg.com)
 

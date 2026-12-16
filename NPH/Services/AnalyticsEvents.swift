@@ -27,7 +27,7 @@ enum AnalyticsEvents {
         ])
     }
 
-    static func claimFiled(type: ClaimType, status: ClaimStatus) {
+    static func claimPlanned(type: ClaimType, status: ClaimStatus) {
         guard isEnabled else { return }
         Analytics.logEvent("claim_filed", parameters: [
             "type": type.rawValue,

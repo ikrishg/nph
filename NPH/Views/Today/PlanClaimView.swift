@@ -1,12 +1,12 @@
 //
-//  FileClaimView.swift
+//  PlanClaimView.swift
 //  NPH
 //
 
 import SwiftUI
 import SwiftData
 
-struct FileClaimView: View {
+struct PlanClaimView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query private var allClaims: [Claim]
@@ -153,9 +153,9 @@ struct FileClaimView: View {
 
     private var navigationTitle: String {
         if isGroup {
-            return isEditingExisting ? "Edit claims" : "File claims"
+            return isEditingExisting ? "Edit claims" : "Plan claims"
         }
-        return isEditingExisting ? "Edit Claim" : "File Claim"
+        return isEditingExisting ? "Edit Claim" : "Plan Claim"
     }
 
     private var groupDateRangeLine: String? {
@@ -211,7 +211,7 @@ struct FileClaimView: View {
         do {
             try modelContext.save()
             saveFailed = false
-            AnalyticsEvents.claimFiled(type: type, status: status)
+            AnalyticsEvents.claimPlanned(type: type, status: status)
             dismiss()
         } catch {
             saveFailed = true

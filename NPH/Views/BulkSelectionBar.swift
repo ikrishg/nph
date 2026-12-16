@@ -10,7 +10,7 @@ struct BulkSelectionBar: View {
     var selectedCount: Int
     var onMarkPresent: (() -> Void)? = nil
     var onMarkAbsent: (() -> Void)? = nil
-    var onFileClaims: () -> Void
+    var onPlanClaims: () -> Void
     var onDelete: () -> Void
 
     var body: some View {
@@ -25,7 +25,7 @@ struct BulkSelectionBar: View {
                     .frame(minHeight: 44)
                     .disabled(selectedCount == 0)
             }
-            Button("File claims", action: onFileClaims)
+            Button("Plan claims", action: onPlanClaims)
                 .frame(minHeight: 44)
                 .disabled(selectedCount == 0)
             Spacer(minLength: 0)

@@ -233,7 +233,7 @@ struct AttendanceSwipeModifier: ViewModifier {
             .contextMenu {
                 if instance.status != .present, let onClaim {
                     Button(action: onClaim) {
-                        Label(instance.claim == nil ? "File claim" : "Edit claim", systemImage: "paperclip")
+                        Label(instance.claim == nil ? "Plan claim" : "Edit claim", systemImage: "paperclip")
                     }
                 }
                 if let onDelete {

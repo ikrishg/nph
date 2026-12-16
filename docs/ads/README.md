@@ -27,7 +27,7 @@ none is claimed. Test hypotheses below are written to be falsifiable.
 3. How Many Classes Can I Miss? (28)
 4. Track CHRIST Attendance Daily (29)
 5. ESE 85% Standing, Daily (23)
-6. File Claims in Seconds (22)
+6. Plan Claims in Seconds (22)
 7. 75% Subject Floors, Watched (27)
 8. Attendance, On Your iPhone (26)
 9. One-Time ₹199, No Subscription (30)
@@ -61,7 +61,7 @@ Display name: Nil Pending Hours (17/40).
 
 ## X / Twitter (≤280 verified 169)
 
-Nil Pending Hours tracks CHRIST attendance against the 75% subject floors and the 85% ESE line. Mark classes, file claims, watch your skip budget. ₹199 on the App Store.
+Nil Pending Hours tracks CHRIST attendance against the 75% subject floors and the 85% ESE line. Mark classes, plan claims, watch your skip budget. ₹199 on the App Store.
 
 Card headline (≤70): Nil Pending Hours: Attendance (29)
 Card description (≤200): Aggregate %, subject floors, claims — checked between classes. (62)
