@@ -12,10 +12,10 @@ Nil Pending Hours: Attendance
 Christite ESE standing, claims
 
 ## Promotional text (164/170)
-CHRIST attendance standing between classes. Mark hours, file claims, and see credited, submitted, and planned against handbook floors. Private on iPhone and iCloud.
+Attendance standing between classes. Mark hours, file claims, and see credited, submitted, and planned against handbook floors. Private on iPhone and iCloud.
 
 ## Description
-Nil Pending Hours (NPH) is an attendance and claims tracker for CHRIST (Deemed to be University) students. One-time ₹199. No subscription.
+Nil Pending Hours (NPH) is an attendance and claims tracker for CHRIST (Deemed to be University) students. Unofficial student tool — not affiliated with or endorsed by the university. One-time ₹199. No subscription.
 
 How many classes can you still miss? NPH answers that from the classes you mark: open Today for a large aggregate %, the day heading, and today's classes. Jump to past dates when you need to catch up. Subjects sort by lowest standing first, with expected hours and the hours fraction beside the percentage. Claims sit in one newest-first list, with a Needs attention section for planned claims older than five days.
 
@@ -23,13 +23,13 @@ Standing is derived from the classes you mark. Credited, submitted, and planned 
 
 Set up once: semester, course codes, Mon–Sat timetable. Mid-semester, you can enter hours present / total instead of backfilling every past hour. Blackout ranges cover holidays and exam weeks. Cancelled hours are deleted. Every mark stays editable.
 
-Private by default. Optional private iCloud sync across your own devices. Unofficial. Not affiliated with CHRIST University.
+Private by default. Optional private iCloud sync across your own devices. Optional anonymous usage analytics, off by default and switchable off in Privacy & Support. Unofficial. Not affiliated with CHRIST University.
 
 Support: https://ikrishg.github.io/nph/support/
 Privacy: https://ikrishg.github.io/nph/privacy/
 
 ## Keywords (97/100, commas, no spaces)
-tracker,christ,university,timetable,student,college,semester,percent,handbook,class,india,lecture
+tracker,timetable,student,college,semester,percent,handbook,class,india,lecture,calculator,days
 
 ## What's New (next release — adjust version heading when submitting)
 Nil Pending Hours: medical claims now follow the aggregate rule (above 74.50%, capped at 84.49%), credits are back in the subject form (default 2), value-added courses are excluded from the aggregate, and your store opens through a guided recovery screen instead of ever being discarded silently. Attendance and claims only.
