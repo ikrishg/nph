@@ -105,6 +105,9 @@ final class NotificationScheduler: NSObject {
         rescheduleTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
+            // A recovery swap may have replaced the container during the
+            // debounce; never schedule from a stale/ephemeral context.
+            guard ModelContainerFactory.openState == .ready else { return }
             guard let fetched = fetchUpcomingUnmarked(in: context, now: now) else { return }
             scheduleNotifications(for: fetched)
         }
@@ -261,7 +264,9 @@ enum AttendanceMarking {
                 instance.claim = nil
             }
         }
-        ModelContextSave.save(context, operation: "markAll")
+        if ModelContextSave.save(context, operation: "markAll") {
+            AnalyticsEvents.attendanceMarked(status: status, count: instances.count)
+        }
         NotificationScheduler.shared.reschedule(in: context)
     }
 
@@ -276,7 +281,9 @@ enum AttendanceMarking {
             }
         }
         NotificationScheduler.shared.cancel(for: instance)
-        ModelContextSave.save(context, operation: "AttendanceMarking.mark")
+        if ModelContextSave.save(context, operation: "AttendanceMarking.mark") {
+            AnalyticsEvents.attendanceMarked(status: status, count: 1)
+        }
         NotificationScheduler.shared.reschedule(in: context)
     }
 }

@@ -501,6 +501,7 @@ struct OnboardingWizardView: View {
         }
 
         guard ModelContextSave.save(modelContext, operation: "OnboardingWizardView.finish") else { return }
+        AnalyticsEvents.onboardingCompleted()
         NotificationScheduler.shared.reschedule(in: modelContext)
         NotificationScheduler.shared.requestAuthorizationIfNeeded()
         dismiss()

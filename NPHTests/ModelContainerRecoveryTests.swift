@@ -16,6 +16,7 @@ struct ModelContainerRecoveryTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer {
             ModelContainerFactory.storeURLOverride = nil
+            ModelContainerFactory.resetSharedForTesting()
             try? FileManager.default.removeItem(at: directory)
         }
         let url = directory.appendingPathComponent("NPH.store")

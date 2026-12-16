@@ -74,6 +74,13 @@ enum ModelContainerFactory {
         return container
     }
 
+    /// Test seam: drop the cached shared container (e.g. after a recovery
+    /// test pointed it at a temporary store).
+    @MainActor
+    static func resetSharedForTesting() {
+        _shared = nil
+    }
+
     private(set) static var openState: StoreOpenState = .ready
 
     /// Test seam: redirect the store location to a temp directory.

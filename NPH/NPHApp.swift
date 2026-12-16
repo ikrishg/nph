@@ -5,6 +5,8 @@
 
 import SwiftUI
 import SwiftData
+import FirebaseCore
+import FirebaseAnalytics
 
 @main
 struct NPHApp: App {
@@ -13,6 +15,8 @@ struct NPHApp: App {
     @State private var recoveryBackupURL: URL?
 
     init() {
+        FirebaseApp.configure()
+        Analytics.setAnalyticsCollectionEnabled(true)
         let args = ProcessInfo.processInfo.arguments
         let wantsScreenshots = args.contains("-screenshots")
         let wantsTwoSemesters = args.contains("-uiTestTwoSemesters")
