@@ -16,7 +16,9 @@ struct NPHApp: App {
 
     init() {
         FirebaseApp.configure()
-        Analytics.setAnalyticsCollectionEnabled(true)
+        // Opt-in only: collection stays off until the user accepts in
+        // Privacy & Support (persisted choice applied at every launch).
+        AnalyticsConsent.applyStoredConsent()
         let args = ProcessInfo.processInfo.arguments
         let wantsScreenshots = args.contains("-screenshots")
         let wantsTwoSemesters = args.contains("-uiTestTwoSemesters")

@@ -16,6 +16,8 @@ struct SemesterSwitcherMenu: View {
     var onEditSemester: (() -> Void)?
     var onManageBlackouts: (() -> Void)?
 
+    @State private var showPrivacySupport = false
+
     private var selectedSemester: Semester? {
         SemesterSelection.resolveStored(
             from: semesters,
@@ -54,10 +56,17 @@ struct SemesterSwitcherMenu: View {
             if let onNewSemester {
                 Button("New semester", systemImage: "plus", action: onNewSemester)
             }
+            Divider()
+            Button("Privacy & Support", systemImage: "lock.shield") {
+                showPrivacySupport = true
+            }
         } label: {
             Label("Semester", systemImage: "calendar")
         }
         .accessibilityLabel("Semester")
         .accessibilityValue(selectedSemester?.name ?? "None")
+        .sheet(isPresented: $showPrivacySupport) {
+            PrivacySupportView()
+        }
     }
 }
