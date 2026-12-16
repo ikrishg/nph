@@ -200,34 +200,48 @@ struct AttendanceBreakdownLines: View {
         }
     }
 
+    @ViewBuilder
+    private var bigPercentText: some View {
+        if let big = bigFraction {
+            Text(percentText(big))
+                .font(.largeTitle.weight(.semibold))
+                .fontDesign(.rounded)
+                .monospacedDigit()
+                .foregroundStyle(AttendanceStandingColor.textColor(forFraction: big))
+                .accessibilityLabel(
+                    AttendanceEngine.standingBandAccessibilityLabel(
+                        fraction: big,
+                        minimumPercent: minimumPercentForAccessibility
+                    )
+                )
+        } else {
+            Text("—")
+                .font(.largeTitle.weight(.semibold))
+                .fontDesign(.rounded)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Attendance")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let big = bigFraction {
-                    Text(percentText(big))
-                        .font(.largeTitle.weight(.semibold))
-                        .fontDesign(.rounded)
-                        .monospacedDigit()
-                        .foregroundStyle(AttendanceStandingColor.textColor(forFraction: big))
-                        .accessibilityLabel(
-                            AttendanceEngine.standingBandAccessibilityLabel(
-                                fraction: big,
-                                minimumPercent: minimumPercentForAccessibility
-                            )
-                        )
-                } else {
-                    Text("—")
-                        .font(.largeTitle.weight(.semibold))
-                        .fontDesign(.rounded)
-                        .foregroundStyle(.secondary)
+            // At accessibility sizes the side-by-side row would break inside
+            // the number ("82.4" / "%"); ViewThatFits stacks instead.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    bigPercentText
+                    if let present = presentWithPlannedHours, let conducted = hoursConducted, conducted > 0 {
+                        fractionLabel(present: present, conducted: conducted)
+                    }
                 }
-
-                if let present = presentWithPlannedHours, let conducted = hoursConducted, conducted > 0 {
-                    fractionLabel(present: present, conducted: conducted)
+                VStack(alignment: .leading, spacing: 2) {
+                    bigPercentText
+                    if let present = presentWithPlannedHours, let conducted = hoursConducted, conducted > 0 {
+                        fractionLabel(present: present, conducted: conducted)
+                    }
                 }
             }
 
