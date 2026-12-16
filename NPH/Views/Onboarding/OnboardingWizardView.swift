@@ -96,16 +96,24 @@ struct OnboardingWizardView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch step {
-                case .semester:
-                    semesterForm
-                case .subjects:
-                    subjectsForm
-                case .timetable:
-                    timetableForm
-                case .standing:
-                    standingForm
+            VStack(spacing: 0) {
+                // Setup is 4 short steps to first standing — progress visible,
+                // not a tour: just where you are in the one-time setup.
+                ProgressView(value: Double(step.rawValue + 1), total: 4)
+                    .progressViewStyle(.linear)
+                    .accessibilityLabel("Setup progress")
+                    .accessibilityValue("\(step.rawValue + 1) of 4")
+                Group {
+                    switch step {
+                    case .semester:
+                        semesterForm
+                    case .subjects:
+                        subjectsForm
+                    case .timetable:
+                        timetableForm
+                    case .standing:
+                        standingForm
+                    }
                 }
             }
             .navigationTitle(title)

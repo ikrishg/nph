@@ -28,6 +28,9 @@ struct ClaimGroup: Identifiable {
 }
 
 struct ClaimsView: View {
+    /// Jump action for the empty state (tab switch owned by ContentView).
+    var onGoToToday: (() -> Void)? = nil
+
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Semester.number) private var semesters: [Semester]
     @Query private var allClaims: [Claim]
@@ -199,11 +202,15 @@ struct ClaimsView: View {
             .padding()
 
             if hasNoClaimsAtAll {
-                ContentUnavailableView(
-                    "No Claims",
-                    systemImage: "paperclip",
-                    description: Text("File a claim from a class on Today.")
-                )
+                ContentUnavailableView {
+                    Label("No Claims", systemImage: "paperclip")
+                } description: {
+                    Text("File a claim from a class on Today.")
+                } actions: {
+                    if let onGoToToday {
+                        Button("Go to Today", action: onGoToToday)
+                    }
+                }
             } else if isFilterEmpty, let filter {
                 ContentUnavailableView {
                     Label("No \(filter.displayName) claims", systemImage: "line.3.horizontal.decrease.circle")
@@ -213,11 +220,15 @@ struct ClaimsView: View {
                     Button("Show all") { self.filter = nil }
                 }
             } else if attention.isEmpty && recent.isEmpty {
-                ContentUnavailableView(
-                    "No Claims",
-                    systemImage: "paperclip",
-                    description: Text("File a claim from a class on Today.")
-                )
+                ContentUnavailableView {
+                    Label("No Claims", systemImage: "paperclip")
+                } description: {
+                    Text("File a claim from a class on Today.")
+                } actions: {
+                    if let onGoToToday {
+                        Button("Go to Today", action: onGoToToday)
+                    }
+                }
             } else {
                 List {
                     if !attention.isEmpty {

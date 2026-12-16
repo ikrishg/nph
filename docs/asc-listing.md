@@ -23,7 +23,7 @@ Standing is derived from the classes you mark. Credited, submitted, and planned 
 
 Set up once: semester, course codes, Mon–Sat timetable. Mid-semester, you can enter hours present / total instead of backfilling every past hour. Blackout ranges cover holidays and exam weeks. Cancelled hours are deleted. Every mark stays editable.
 
-Private by default. Optional private iCloud sync. No accounts, sharing, or export. Unofficial. Not affiliated with CHRIST University.
+Private by default. Optional private iCloud sync across your own devices. Unofficial. Not affiliated with CHRIST University.
 
 Support: https://ikrishg.github.io/nph/support/
 Privacy: https://ikrishg.github.io/nph/privacy/
