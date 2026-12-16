@@ -23,7 +23,9 @@ xcuserdata/
 
 # Cursor / local agent
 .cursor/
-.impeccable/
+.impeccable/*
+!.impeccable/config.json
+.taste-skill/
 
 # Vercel
 .vercel/
