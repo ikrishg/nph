@@ -37,7 +37,7 @@ struct ContentView: View {
                 SubjectsView()
             }
             Tab("Claims", systemImage: "paperclip", value: .claims) {
-                ClaimsView()
+                ClaimsView(onGoToToday: { selectedTab = .today })
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
