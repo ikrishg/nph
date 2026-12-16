@@ -21,6 +21,7 @@ struct EditSemesterView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
+    @AppStorage(SemesterSelection.storageUUIDKey) private var selectedSemesterUUID = ""
     @Query(sort: \Semester.number) private var allSemesters: [Semester]
     @Bindable var semester: Semester
     var onDone: () -> Void = {}
@@ -167,6 +168,7 @@ struct EditSemesterView: View {
         ModelContextSave.save(modelContext, operation: "EditSemesterView.save")
         if selectedSemesterNumber == previousNumber {
             selectedSemesterNumber = number
+            selectedSemesterUUID = semester.uuid.uuidString
         }
         NotificationScheduler.shared.reschedule(in: modelContext)
         onDone()
@@ -179,6 +181,7 @@ struct EditSemesterView: View {
         ModelContextSave.save(modelContext, operation: "EditSemesterView.delete")
         if selectedSemesterNumber == deletedNumber {
             selectedSemesterNumber = 0
+            selectedSemesterUUID = ""
         }
         NotificationScheduler.shared.reschedule(in: modelContext)
         onDone()

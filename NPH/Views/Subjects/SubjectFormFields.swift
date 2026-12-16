@@ -8,6 +8,7 @@ import SwiftUI
 struct SubjectFormDraft: Equatable {
     var code = ""
     var credits: Int = 2
+    var isValueAdded = false
     var expectedHoursText = "60"
     var minWithClaims: Double = 75
     var hasWithoutClaims = false
@@ -71,9 +72,13 @@ struct SubjectFormFields: View {
                     .multilineTextAlignment(.trailing)
             }
             Stepper("Credits: \(draft.credits)", value: $draft.credits, in: 0...12)
+            Toggle("Value-added course", isOn: $draft.isValueAdded)
         } header: {
             Text("Subject")
         } footer: {
+            if draft.isValueAdded {
+                Text("Excluded from the aggregate attendance calculation.")
+            }
             if let codeErr {
                 Text(codeErr)
                     .foregroundStyle(.red)

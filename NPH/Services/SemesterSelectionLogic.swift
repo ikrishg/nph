@@ -8,10 +8,13 @@
 import Foundation
 
 /// Date-bounded semester identity used for selection without SwiftData.
+/// `uuid` is the stable identity (SchemaV2); nil in pure-logic test fixtures
+/// constructed before UUIDs existed, where number+dates are the identity.
 struct SemesterSelectionCandidate: Equatable {
     var number: Int
     var startDate: Date
     var endDate: Date
+    var uuid: UUID? = nil
 
     func contains(_ date: Date, calendar: Calendar = .current) -> Bool {
         let day = calendar.startOfDay(for: date)
@@ -60,13 +63,19 @@ enum SemesterSelectionLogic {
         return (next, "Sem \(next)")
     }
 
-    /// Default: preferred number when valid, else semester containing `now`, else highest number.
+    /// Default: preferred UUID when valid, else preferred number, else
+    /// semester containing `now`, else highest number.
     static func resolve(
         from semesters: [SemesterSelectionCandidate],
         now: Date = .now,
-        preferredNumber: Int?
+        preferredNumber: Int?,
+        preferredUUID: UUID? = nil
     ) -> SemesterSelectionCandidate? {
         guard !semesters.isEmpty else { return nil }
+
+        if let preferredUUID, let byUUID = semesters.first(where: { $0.uuid == preferredUUID }) {
+            return byUUID
+        }
 
         if let preferredNumber {
             let matches = semesters.filter { $0.number == preferredNumber }
@@ -102,6 +111,21 @@ enum SemesterSelectionLogic {
         let resolved = resolve(from: semesters, now: now, preferredNumber: preferred)
         let storedNumber = resolved?.number ?? 0
         return (resolved, storedNumber)
+    }
+
+    /// UUID-aware reconcile: exact UUID wins; falls back to number rules.
+    static func reconcileStoredSelection(
+        storedNumber: Int,
+        storedUUID: UUID?,
+        semesters: [SemesterSelectionCandidate],
+        now: Date = .now
+    ) -> (resolved: SemesterSelectionCandidate?, storedNumber: Int, storedUUID: UUID?) {
+        let preferred = preferredNumber(fromStored: storedNumber, among: semesters)
+        let resolved = resolve(
+            from: semesters, now: now,
+            preferredNumber: preferred, preferredUUID: storedUUID
+        )
+        return (resolved, resolved?.number ?? 0, resolved?.uuid)
     }
 
     static func semesterContaining(

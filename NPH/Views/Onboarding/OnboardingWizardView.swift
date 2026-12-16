@@ -13,6 +13,7 @@ struct OnboardingWizardView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
+    @AppStorage(SemesterSelection.storageUUIDKey) private var selectedSemesterUUID = ""
     @Query(sort: \Semester.number) private var existingSemesters: [Semester]
 
     enum Step: Int {
@@ -398,6 +399,7 @@ struct OnboardingWizardView: View {
             existing.aggregateMinPercent = aggregateMin
             guard ModelContextSave.save(modelContext, operation: "OnboardingWizardView.updateSemester") else { return }
             selectedSemesterNumber = number
+            selectedSemesterUUID = existing.uuid.uuidString
             step = .subjects
             return
         }
@@ -412,6 +414,7 @@ struct OnboardingWizardView: View {
         modelContext.insert(created)
         guard ModelContextSave.save(modelContext, operation: "OnboardingWizardView.createSemester") else { return }
         selectedSemesterNumber = number
+        selectedSemesterUUID = created.uuid.uuidString
         semester = created
         step = .subjects
         showAddSubject = true
@@ -554,8 +557,7 @@ private struct WizardAddSubjectSheet: View {
             name: trimmed,
             code: trimmed,
             credits: draft.credits,
-            gradingType: .notGraded,
-            countsTowardCGPA: false,
+            isValueAdded: draft.isValueAdded,
             minPercentWithClaims: draft.minWithClaims,
             minPercentWithoutClaims: draft.hasWithoutClaims ? draft.minWithoutClaims : nil,
             expectedHours: draft.expectedHours,

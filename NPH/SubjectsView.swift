@@ -10,6 +10,7 @@ struct SubjectsView: View {
     @Query(sort: \Semester.number) private var semesters: [Semester]
 
     @AppStorage(SemesterSelection.storageKey) private var selectedSemesterNumber = 0
+    @AppStorage(SemesterSelection.storageUUIDKey) private var selectedSemesterUUID = ""
     @State private var showCreateSemester = false
     @State private var showAddSubject = false
     @State private var showEditSemester = false
@@ -17,11 +18,11 @@ struct SubjectsView: View {
     @State private var rows: [(Subject, SubjectAttendanceResult)] = []
 
     private var selectedSemester: Semester? {
-        SemesterSelection.resolveStored(from: semesters, storedNumber: selectedSemesterNumber)
+        SemesterSelection.resolveStored(from: semesters, storedNumber: selectedSemesterNumber, storedUUIDString: selectedSemesterUUID)
     }
 
     private func syncSemesterSelection() {
-        _ = SemesterSelection.syncStoredNumber(&selectedSemesterNumber, semesters: semesters)
+        _ = SemesterSelection.syncStoredSelection(storedNumber: &selectedSemesterNumber, storedUUIDString: &selectedSemesterUUID, semesters: semesters)
     }
 
     private func classChangeToken(for semester: Semester) -> Int {
@@ -60,6 +61,7 @@ struct SubjectsView: View {
                         SemesterSwitcherMenu(
                             semesters: semesters,
                             selectedSemesterNumber: $selectedSemesterNumber,
+                            selectedSemesterUUID: $selectedSemesterUUID,
                             onSelected: { refresh() },
                             onNewSemester: { showCreateSemester = true },
                             onEditSemester: { showEditSemester = true },
