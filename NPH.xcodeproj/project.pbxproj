@@ -294,7 +294,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NPH/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Nil Hours Pending";
+				INFOPLIST_KEY_CFBundleDisplayName = "Nil Pending Hours";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -336,7 +336,7 @@
 				ENABLE_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NPH/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Nil Hours Pending";
+				INFOPLIST_KEY_CFBundleDisplayName = "Nil Pending Hours";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

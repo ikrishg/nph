@@ -26,7 +26,7 @@
 ## Learned Workspace Facts
 
 - NPH is a single-student iOS attendance tracker: SwiftUI, SwiftData + CloudKit, iOS 18+, Swift 5 language mode on a Swift 6 toolchain (default MainActor isolation), no third-party dependencies.
-- App display name is “Nil Hours Pending” (NPH); marketing/privacy/support live at https://ikrishg.github.io/nph (support contact: krish@krishg.com).
+- App display name is “Nil Pending Hours” (NPH); marketing/privacy/support live at https://ikrishg.github.io/nph (support contact: i@krishg.com).
 - Single-user personal utility only — private CloudKit sync; no accounts, server, sharing, or export.
 - Entitlements use iCloud container `iCloud.com.krishg.NPH` only (App Group removed with the widget).
 - Persistent store is Application Support `NPH.store`; Debug builds persist like Release; CloudKit init failure falls back to the same local store without wiping; wipe only if the local store is unreadable (moved to a `.backup-…` first).
