@@ -39,7 +39,7 @@ Christite Handbook–faithful personal attendance tracker (ESE ~85% aggregate co
 
 **Constraints**
 
-- iOS 18+, Swift 5 language mode on a Swift 6 toolchain, SwiftUI, SwiftData + CloudKit (`iCloud.com.krishg.NPH`); no third-party deps.
+- iOS 18+, Swift 5 language mode on a Swift 6 toolchain, SwiftUI, SwiftData + CloudKit (`iCloud.com.krishg.NPH`); one third-party dependency (Firebase Analytics, opt-in, no advertising ID).
 - Single-user personal utility only — no accounts, server, sharing, export, widget.
 - Store: Application Support `NPH.store`; never wipe on CloudKit failure; wipe only if local store unreadable (backup first).
 - Classes are always 60 minutes; cancelled = delete row; regenerate/bulk delete future-only by default; never drop marked or claimed classes on delete/regenerate paths.
