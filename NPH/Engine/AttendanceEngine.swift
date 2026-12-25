@@ -16,12 +16,14 @@ import Foundation
 /// claims over total conducted, i.e. Total % = Present/Conducted × 100 with
 /// co-curricular claims added — is strictly between 74.50% and 84.50%
 /// (84.49% at two decimals), and medical credit can raise that aggregate only
-/// up to 84.49% (applied credit is trimmed at the cap; see cappedMedicalResults).
+/// up to 84.49% (applied credit is trimmed at the cap; see medicalTrims).
 /// Evaluated on the current aggregate, which is the end-of-semester aggregate
 /// as the semester completes.
 enum AttendanceConstants {
     static let medicalBandLower = 74.5
     static let medicalBandUpper = 84.5
+    /// Medical credit can raise the aggregate to this and no further.
+    static let medicalCapPercent = 84.49
     static let medicalBandScope: BandScope = .aggregate
 }
 
@@ -104,7 +106,9 @@ struct SubjectAttendanceResult: Equatable, Sendable {
     /// Credited medical portion of creditedAbsenceCount (after band + cap rules).
     var creditedMedicalAppliedCount: Int = 0
     var submittedAbsenceCount: Int
+    var submittedMedicalAppliedCount: Int = 0
     var plannedAbsenceCount: Int
+    var plannedMedicalAppliedCount: Int = 0
     /// Hours that count present when including planned claims (after medical rules).
     var presentWithPlannedCount: Int
     /// Subject has a without-claims minimum — standing / needed use that floor.
@@ -123,7 +127,7 @@ struct SubjectAttendanceResult: Equatable, Sendable {
     var bestPossibleFraction: Double?
     /// Whether `classesNeededToReachMinimum` can still be met within `remainingHours`.
     var minimumReachable: Bool
-    /// Medical claims (any non-rejected status) excluded because the aggregate is outside the medical band.
+    /// Medical claims (any non-rejected status) not counted: aggregate outside the medical band, or over the cap.
     var medicalExcludedCount: Int
     /// Skips before `N/(T+x)` drops below the binding standing threshold (capped).
     var consistentSkipsRemaining: Int
@@ -157,6 +161,8 @@ struct AggregateAttendanceResult: Equatable, Sendable {
     var withPlanned: Double?
     var effective: Double? { withPlanned }
     var creditedAbsenceCount: Int
+    /// Credited medical portion of creditedAbsenceCount (after band + cap rules).
+    var creditedMedicalAppliedCount: Int = 0
     var submittedAbsenceCount: Int
     var plannedAbsenceCount: Int
     var presentWithPlannedCount: Int
@@ -176,6 +182,13 @@ struct AggregateAttendanceResult: Equatable, Sendable {
 
 enum AttendanceEngine {
 
+    /// Medical hours that do not count because the aggregate is at the cap.
+    struct MedicalTrim: Equatable, Sendable {
+        var credited = 0
+        var submitted = 0
+        var planned = 0
+    }
+
     // MARK: Subject
 
     static func computeSubject(
@@ -183,7 +196,8 @@ enum AttendanceEngine {
         aggregateMinPercent: Double,
         aggregateAttendance: Double?,
         now: Date = .now,
-        medicalScope: BandScope = AttendanceConstants.medicalBandScope
+        medicalScope: BandScope = AttendanceConstants.medicalBandScope,
+        medicalTrim: MedicalTrim = MedicalTrim()
     ) -> SubjectAttendanceResult {
         let marked = subject.classes.filter { $0.status == .present || $0.status == .absent }
         let presentCount = marked.filter { $0.status == .present }.count
@@ -261,9 +275,9 @@ enum AttendanceEngine {
             bandReference > AttendanceConstants.medicalBandLower
             && bandReference < AttendanceConstants.medicalBandUpper
 
-        let creditedMedicalApplied = medicalApplies ? creditedMedical : 0
-        let submittedMedicalApplied = medicalApplies ? submittedMedical : 0
-        let plannedMedicalApplied = medicalApplies ? plannedMedical : 0
+        let creditedMedicalApplied = medicalApplies ? max(0, creditedMedical - medicalTrim.credited) : 0
+        let submittedMedicalApplied = medicalApplies ? max(0, submittedMedical - medicalTrim.submitted) : 0
+        let plannedMedicalApplied = medicalApplies ? max(0, plannedMedical - medicalTrim.planned) : 0
 
         let creditedTotal = creditedNonMedical + creditedMedicalApplied
         let submittedTotal = submittedNonMedical + submittedMedicalApplied
@@ -351,9 +365,8 @@ enum AttendanceEngine {
             && afterMissWith < subject.minPercentWithClaims - 1e-9
         let isOnTheEdge = onEdgePrimary || onEdgeWithFloor
 
-        let medicalExcludedCount = medicalApplies
-            ? 0
-            : (creditedMedical + submittedMedical + plannedMedical)
+        let medicalExcludedCount = (creditedMedical + submittedMedical + plannedMedical)
+            - (creditedMedicalApplied + submittedMedicalApplied + plannedMedicalApplied)
 
         let conductedRemaining = max(0, subject.expectedHours - total)
         let bestPossibleFraction: Double?
@@ -377,13 +390,23 @@ enum AttendanceEngine {
         }
 
         let expectedBudgetCap = max(0, bindingBudget.remaining)
-        let consistentSkips = maxConsistentSkips(
+        var consistentSkips = maxConsistentSkips(
             standingPresent: standingNumerator,
             total: total,
             minPercent: standingThreshold,
             expectedHoursBudget: expectedBudgetCap,
             remainingHours: conductedRemaining
         )
+        if tracksWithoutClaims {
+            // The with-claims floor still binds when a without-claims floor exists.
+            consistentSkips = min(consistentSkips, maxConsistentSkips(
+                standingPresent: presentWithPlannedCount,
+                total: total,
+                minPercent: subject.minPercentWithClaims,
+                expectedHoursBudget: expectedBudgetCap,
+                remainingHours: conductedRemaining
+            ))
+        }
 
         return SubjectAttendanceResult(
             hasData: true,
@@ -398,7 +421,9 @@ enum AttendanceEngine {
             creditedAbsenceCount: creditedTotal,
             creditedMedicalAppliedCount: creditedMedicalApplied,
             submittedAbsenceCount: submittedTotal,
+            submittedMedicalAppliedCount: submittedMedicalApplied,
             plannedAbsenceCount: plannedTotal,
+            plannedMedicalAppliedCount: plannedMedicalApplied,
             presentWithPlannedCount: presentWithPlannedCount,
             tracksWithoutClaimsMinimum: tracksWithoutClaims,
             skipBudget: bindingBudget,
@@ -467,7 +492,18 @@ enum AttendanceEngine {
                     medicalScope: .aggregate
                 )
             }
-            pass2 = cappedMedicalResults(pass2)
+            // Recompute trimmed subjects so advice (needed, skips, budget)
+            // matches the capped percentages.
+            for (index, trim) in medicalTrims(pass2).enumerated() where trim != MedicalTrim() {
+                pass2[index] = computeSubject(
+                    included[index],
+                    aggregateMinPercent: aggregateMinPercent,
+                    aggregateAttendance: aggregateFraction,
+                    now: now,
+                    medicalScope: .aggregate,
+                    medicalTrim: trim
+                )
+            }
             var aggregate = buildAggregate(from: pass2, subjects: included, aggregateMinPercent: aggregateMinPercent)
 
             if included.count != subjects.count {
@@ -495,39 +531,37 @@ enum AttendanceEngine {
 
     // MARK: Helpers
 
-    /// Medical credit can raise the aggregate only up to 84.49% (department
-    /// rule): when the pass-2 credited aggregate exceeds the cap, trim applied
-    /// medical credited hours last-subject-first until under the cap, moving
-    /// trimmed hours to medicalExcludedCount. Natural standing above the cap
-    /// is untouched (only the medical-applied portion can be trimmed).
-    /// Note: per-subject skip budgets/needed are computed pre-trim; fractions
-    /// and counts here are recomputed to stay consistent with the trim.
-    private static func cappedMedicalResults(_ results: [SubjectAttendanceResult]) -> [SubjectAttendanceResult] {
-        let total = results.reduce(0) { $0 + $1.total }
-        guard total > 0 else { return results }
-        let presentPlusCredited = results.reduce(0) { $0 + $1.presentCount + $1.creditedAbsenceCount }
-        let capNumerator = Int(floor(0.8449 * Double(total)))
-        var excess = presentPlusCredited - capNumerator
-        guard excess > 0 else { return results }
+    /// Highest numerator medical credit may reach for `total` conducted hours.
+    private static func medicalCapNumerator(total: Int) -> Int {
+        Int(floor(AttendanceConstants.medicalCapPercent / 100.0 * Double(total) + 1e-9))
+    }
 
-        var capped = results
-        for index in capped.indices.reversed() where excess > 0 {
-            var result = capped[index]
-            let trimmable = result.creditedMedicalAppliedCount
-            guard trimmable > 0, result.total > 0 else { continue }
-            let trim = min(trimmable, excess)
-            result.creditedAbsenceCount -= trim
-            result.creditedMedicalAppliedCount -= trim
-            result.medicalExcludedCount += trim
-            result.presentWithPlannedCount -= trim
-            let t = Double(result.total)
-            result.attendance = Double(result.presentCount + result.creditedAbsenceCount) / t
-            result.withSubmitted = Double(result.presentCount + result.creditedAbsenceCount + result.submittedAbsenceCount) / t
-            result.withPlanned = Double(result.presentWithPlannedCount) / t
-            capped[index] = result
-            excess -= trim
+    /// Medical credit can raise the aggregate only up to 84.49% (department
+    /// rule). The cap applies to each line in turn — credited, then submitted,
+    /// then planned — and trims last-subject-first. Attendance and
+    /// co-curricular claims above the cap are untouched.
+    private static func medicalTrims(_ results: [SubjectAttendanceResult]) -> [MedicalTrim] {
+        var trims = Array(repeating: MedicalTrim(), count: results.count)
+        let cap = medicalCapNumerator(total: results.reduce(0) { $0 + $1.total })
+        var counted = results.reduce(0) { $0 + $1.presentCount }
+
+        func trimLine(
+            counts: KeyPath<SubjectAttendanceResult, Int>,
+            medical: KeyPath<SubjectAttendanceResult, Int>,
+            into field: WritableKeyPath<MedicalTrim, Int>
+        ) {
+            counted += results.reduce(0) { $0 + $1[keyPath: counts] }
+            for index in results.indices.reversed() where counted > cap {
+                let trim = min(results[index][keyPath: medical], counted - cap)
+                trims[index][keyPath: field] = trim
+                counted -= trim
+            }
         }
-        return capped
+
+        trimLine(counts: \.creditedAbsenceCount, medical: \.creditedMedicalAppliedCount, into: \.credited)
+        trimLine(counts: \.submittedAbsenceCount, medical: \.submittedMedicalAppliedCount, into: \.submitted)
+        trimLine(counts: \.plannedAbsenceCount, medical: \.plannedMedicalAppliedCount, into: \.planned)
+        return trims
     }
 
     private static func buildAggregate(
@@ -593,14 +627,15 @@ enum AttendanceEngine {
 
         let remainingHours = results.reduce(0) { $0 + $1.remainingHours }
         let medicalExcluded = results.reduce(0) { $0 + $1.medicalExcludedCount }
+        let creditedMedical = results.reduce(0) { $0 + $1.creditedMedicalAppliedCount }
         let standingPresent = present + credited
-        let bestPossibleFraction: Double?
-        if remainingHours > 0 {
-            bestPossibleFraction = Double(standingPresent + remainingHours)
-                / Double(total + remainingHours)
-        } else {
-            bestPossibleFraction = attendance
-        }
+        // Attend every remaining hour, then add only the medical credit that
+        // still fits under the cap at that larger total.
+        let bestTotal = total + remainingHours
+        let bestAttended = standingPresent - creditedMedical + remainingHours
+        let medicalRoom = max(0, medicalCapNumerator(total: bestTotal) - bestAttended)
+        let bestPossibleFraction = Double(bestAttended + min(creditedMedical, medicalRoom))
+            / Double(bestTotal)
         let consistentSkips = maxConsistentSkips(
             standingPresent: standingPresent,
             total: total,
@@ -619,6 +654,7 @@ enum AttendanceEngine {
             withSubmitted: withSubmitted,
             withPlanned: withPlanned,
             creditedAbsenceCount: credited,
+            creditedMedicalAppliedCount: creditedMedical,
             submittedAbsenceCount: submitted,
             plannedAbsenceCount: planned,
             presentWithPlannedCount: presentWithPlanned,
@@ -736,7 +772,10 @@ enum AttendanceEngine {
         minPercent: Double
     ) -> ESEEligibilityText? {
         guard aggregate.hasData else { return nil }
+        // A minimum above the medical cap has to be reached without medical credit.
+        let medicalCounts = minPercent <= AttendanceConstants.medicalCapPercent
         let standingPresent = aggregate.presentCount + aggregate.creditedAbsenceCount
+            - (medicalCounts ? 0 : aggregate.creditedMedicalAppliedCount)
         let total = aggregate.total
         let standingPercent = (aggregate.attendance ?? 0) * 100.0
         let remaining = aggregate.remainingHours
@@ -783,7 +822,7 @@ enum AttendanceEngine {
         let lower = String(format: "%.2f", AttendanceConstants.medicalBandLower)
         // Upper bound is exclusive at 84.50%, i.e. 84.49% at two decimals.
         let upper = String(format: "%.2f", AttendanceConstants.medicalBandUpper - 0.01)
-        return "\(count) medical claim\(count == 1 ? "" : "s") not counted: aggregate outside \(lower)–\(upper)%."
+        return "\(count) medical claim\(count == 1 ? "" : "s") not counted: medical counts only within \(lower)–\(upper)%."
     }
 
     static func formatDisplayPercent(_ fraction: Double) -> String {
