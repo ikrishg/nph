@@ -38,11 +38,11 @@ struct PrivacySupportView: View {
                 }
 
                 Section {
-                    Toggle("Share anonymous usage analytics", isOn: $analyticsOn)
+                    Toggle("Share usage analytics", isOn: $analyticsOn)
                 } header: {
                     Text("Analytics")
                 } footer: {
-                    Text("Off by default. When on, NPH sends generic usage events only (setup completed, class marked, claim filed) — never your attendance values, subjects, notes, or name. Turning this off stops collection immediately and doesn't affect any feature.")
+                    Text("Off by default. When on, NPH sends usage events to Google Analytics: setup completed, classes marked (present or absent, and how many), and a claim planned (its type and status). Never your percentages, subjects, notes, or name. Turning this off stops collection immediately and doesn't affect any feature.")
                 }
             }
             .navigationTitle("Privacy & Support")

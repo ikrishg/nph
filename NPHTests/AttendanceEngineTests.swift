@@ -824,3 +824,101 @@ struct ValueAddedExclusionTests {
         #expect(abs((aggregate.subjectResults[1].attendance ?? 0) - 0.10) < 1e-9)
     }
 }
+
+/// Medical credit stops at 84.49%, so it can never contribute to the 85% ESE line.
+struct MedicalProjectionTests {
+    private func subject(
+        expected: Int = 200,
+        present: Int,
+        plainAbsent: Int,
+        claims: [(ClaimType, ClaimStatus, Int)] = [],
+        withClaims: Double = 75,
+        withoutClaims: Double? = nil
+    ) -> AttendanceSubjectInput {
+        var rows = (0..<present).map { _ in AttendanceClassInput(start: Date(), status: .present) }
+        rows += (0..<plainAbsent).map { _ in AttendanceClassInput(start: Date(), status: .absent) }
+        for (type, status, count) in claims {
+            rows += (0..<count).map { _ in
+                AttendanceClassInput(start: Date(), status: .absent, claim: ClaimInput(type: type, status: status))
+            }
+        }
+        return AttendanceSubjectInput(
+            expectedHours: expected,
+            minPercentWithClaims: withClaims,
+            minPercentWithoutClaims: withoutClaims,
+            classes: rows
+        )
+    }
+
+    @Test func eseNeededIgnoresMedicalCredit() {
+        // 78 present + 6 medical of 100 = 84%. Attending 7 gives 85 present of
+        // 107 (79.4%), and medical tops that up to 84.49% at most: not eligible.
+        // Without medical: (78+n)/(100+n) >= 0.85 → n = 47.
+        let input = subject(present: 78, plainAbsent: 16, claims: [(.medical, .credited, 6)])
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [input], aggregateMinPercent: 85)
+        #expect(abs((aggregate.attendance ?? 0) - 0.84) < 1e-9)
+        let text = AttendanceEngine.eseEligibilityText(aggregate: aggregate, minPercent: 85)
+        #expect(text?.primary == "ESE 85%: attend 47 more to reach it")
+    }
+
+    @Test func eseCantReachWhenOnlyMedicalWouldCloseTheGap() {
+        // 20 hours left: 98/120 = 81.7% attended; 6 medical would read 86.7%,
+        // but the cap holds it at floor(0.8449 × 120) = 101/120 = 84.1%.
+        let input = subject(expected: 120, present: 78, plainAbsent: 16, claims: [(.medical, .credited, 6)])
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [input], aggregateMinPercent: 85)
+        let text = AttendanceEngine.eseEligibilityText(aggregate: aggregate, minPercent: 85)
+        #expect(text?.primary == "ESE 85%: can't reach - best possible 84.1%")
+    }
+
+    @Test func medicalStillCountsTowardAMinimumBelowTheCap() {
+        // An 80% minimum is under the cap: 76 + 2 medical = 78%, n = 10.
+        let input = subject(present: 76, plainAbsent: 22, claims: [(.medical, .credited, 2)])
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [input], aggregateMinPercent: 80)
+        let text = AttendanceEngine.eseEligibilityText(aggregate: aggregate, minPercent: 80)
+        #expect(text?.primary == "ESE 80%: attend 10 more to reach it")
+    }
+
+    @Test func submittedAndPlannedMedicalAreCappedToo() {
+        // 80 present + 10 submitted + 5 planned medical: both lines stop at 84.
+        let input = subject(present: 80, plainAbsent: 5, claims: [
+            (.medical, .submitted, 10), (.medical, .planned, 5),
+        ])
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [input], aggregateMinPercent: 85)
+        #expect(abs((aggregate.attendance ?? 0) - 0.80) < 1e-9)
+        #expect(abs((aggregate.withSubmitted ?? 0) - 0.84) < 1e-9)
+        #expect(abs((aggregate.withPlanned ?? 0) - 0.84) < 1e-9)
+        #expect(aggregate.presentWithPlannedCount == 84)
+        #expect(aggregate.medicalExcludedCount == 11)
+    }
+
+    @Test func capNeverTrimsExtracurricularClaims() {
+        let input = subject(present: 80, plainAbsent: 5, claims: [
+            (.extracurricular, .submitted, 10), (.medical, .planned, 5),
+        ])
+        let aggregate = AttendanceEngine.computeAggregate(subjects: [input], aggregateMinPercent: 85)
+        #expect(abs((aggregate.withSubmitted ?? 0) - 0.90) < 1e-9)
+        #expect(abs((aggregate.withPlanned ?? 0) - 0.90) < 1e-9)
+        #expect(aggregate.medicalExcludedCount == 5)
+    }
+
+    @Test func subjectAdviceIsRecomputedAfterTheCap() {
+        // B: 75/100 present + 10 medical. Aggregate base 160/200 = 80%; cap is
+        // 168, so 2 of B's 10 are trimmed and B stands at 83/100, not 85/100.
+        let a = subject(present: 85, plainAbsent: 15)
+        let b = subject(present: 75, plainAbsent: 15, claims: [(.medical, .credited, 10)], withClaims: 85)
+        let result = AttendanceEngine.computeAggregate(subjects: [a, b], aggregateMinPercent: 85).subjectResults[1]
+        #expect(result.presentWithPlannedCount == 83)
+        // (83+n)/(100+n) >= 0.85 → n = 14; before the fix this was nil.
+        #expect(result.classesNeededToReachMinimum == 14)
+        #expect(result.skipBudget?.absencesCounted == 17)
+    }
+
+    @Test func skipsRespectBothFloors() {
+        // 15/20 = 75% sits exactly on the with-claims floor. The 60% floor
+        // alone would allow 5 skips; one skip already breaks 75%.
+        let input = subject(present: 15, plainAbsent: 5, withoutClaims: 60)
+        let result = AttendanceEngine.computeSubject(input, aggregateMinPercent: 50, aggregateAttendance: nil)
+        #expect(result.isOnTheEdge)
+        #expect(result.consistentSkipsRemaining == 0)
+    }
+}

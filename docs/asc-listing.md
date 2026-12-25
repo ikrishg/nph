@@ -23,7 +23,7 @@ Standing is derived from the classes you mark. Credited, submitted, and planned 
 
 Set up once: semester, course codes, Mon–Sat timetable. Mid-semester, you can enter hours present / total instead of backfilling every past hour. Blackout ranges cover holidays and exam weeks. Cancelled hours are deleted. Every mark stays editable.
 
-Private by default. Optional private iCloud sync across your own devices. Optional anonymous usage analytics, off by default and switchable off in Privacy & Support. Unofficial. Not affiliated with CHRIST University.
+Private by default. Optional private iCloud sync across your own devices. Optional usage analytics, off by default and switchable off in Privacy & Support. Unofficial. Not affiliated with CHRIST University.
 
 Support: https://ikrishg.github.io/nph/support/
 Privacy: https://ikrishg.github.io/nph/privacy/
@@ -63,7 +63,7 @@ First launch: create a semester, add subjects with course codes, set
 the Mon–Sat timetable; classes generate from there.
 Analytics is opt-in and off by default: the control lives at
 Subjects/Claims top-right semester menu → Privacy & Support →
-"Share anonymous usage analytics". Declining or turning it off does
+"Share usage analytics". Declining or turning it off does
 not affect any functionality.
 Demo seeding: launching with the `-screenshots` argument seeds a
 demo semester (used for store screenshots); a normal launch is

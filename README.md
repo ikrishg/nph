@@ -2,9 +2,9 @@
 
 Personal iPhone attendance tracker for CHRIST (Deemed to be University) students.
 
-Mark classes, plan claims, and see standing against handbook floors (subject floors often ~75%, aggregate ESE context often ~85%). Data stays on your device with optional private iCloud sync. No accounts, sharing, grades UI, or server of yours.
+Mark classes, plan claims, and see standing against handbook floors (subject floors often ~75%, aggregate ESE context often ~85%). Data stays on your device with optional private iCloud sync. No accounts, sharing, or grades UI, and no server run by the developer. Usage analytics (Firebase) are off unless you turn them on.
 
-Site: [ikrishg.github.io/nph](https://ikrishg.github.io/nph) · App Store: [id6811146182](https://apps.apple.com/app/id6811146182) · Support: [i@krishg.com](mailto:i@krishg.com)
+Site: [ikrishg.github.io/nph](https://ikrishg.github.io/nph) · App Store: not public yet (reserved ID 6811146182) · Support: [i@krishg.com](mailto:i@krishg.com)
 
 Unofficial. Not affiliated with CHRIST University.
 
@@ -48,7 +48,7 @@ Onboarding: semester → subjects → Mon–Sat timetable → optional mid-semes
 
 - Every class is 60 minutes; day hours 06:00–18:00
 - Standing is derived at read time (`AttendanceEngine`); percentages are not stored
-- Credited / submitted / planned claim bands; medical claims count only when the aggregate (incl. co-curricular credited) is above 74.50% and below 84.50%
+- Credited / submitted / planned claim bands; medical claims count only when the aggregate (incl. co-curricular credited) is above 74.50% and below 84.50%, and can raise it only to 84.49% — so the 85% ESE line has to be reached without them
 - Cancelled classes are deleted; generator defaults to future-only
 - Persistent store: Application Support `NPH.store` (Debug matches Release)
 
