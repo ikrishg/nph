@@ -118,7 +118,8 @@ NPH is an **Operate** iOS app: TabView + NavigationStack + List/Form. Brand expr
 
 The website is a separate surface from the app chrome above and intentionally
 uses its own tokens: Outfit (400/600, self-hosted) for headings and body,
-12px control radius, 16px screenshot radius, flat paper ground. This is a
+12px control radius, app screenshots inside a CSS-drawn phone frame, flat paper
+ground. This is a
 documented brand addition for the web only — the app itself stays on system
 type (SF Pro) and system materials per this document.
 
